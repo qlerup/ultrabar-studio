@@ -103,6 +103,11 @@ class StoreTests(unittest.TestCase):
             self.service.deploy_dependencies([dict(homeData=[dict(type='APPS',id=p['android']['packageId'])])],'actual-core',lambda _:None)
             self.assertIn('dk.test.clock',[x['android']['packageId'] for x in self.service.records().values()])
             args=install.call_args.args[0];self.assertIn('-r',args);self.assertNotIn('-d',args)
+            install.reset_mock()
+            with patch.object(store, 'installed_digest', return_value=p['artifact']['sha256']):
+                self.service.deploy_dependencies([dict(homeData=[dict(type='APPS',id=p['android']['packageId'])])],
+                                                 'actual-core', lambda _: None)
+            install.assert_not_called()
 
     def test_apk_signature_parser_rejects_invalid_input(self):
         p=Path(self.tmp.name)/'bad.apk';p.write_bytes(b'not an APK')

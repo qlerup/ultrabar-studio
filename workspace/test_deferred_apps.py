@@ -196,14 +196,18 @@ class DeferredAppTests(unittest.TestCase):
             draft = client.get('/api/editor', headers=headers).json['draft']
             draft = client.post('/api/editor/draft', headers=headers, json=dict(device_id='core', revision=draft['revision'], profiles=self.rows())).json['draft']
             events = []
-            def prepare(rows, device, notify, background=None):
+            def prepare(rows, device, notify, background=None, only_packages=None):
                 self.assertEqual(rows, self.rows()); events.append('dependency')
             with patch.object(server, 'read_snapshot', return_value=snapshot), patch.object(editor, 'wake_for_deploy'), patch.object(server.store, 'deploy_dependencies', side_effect=prepare), patch.object(server.native_widgets, 'prepare'), patch.object(server.native_widgets, 'configure'), patch.object(editor.bridge, 'request', side_effect=lambda *a:events.append('layout')), patch.object(server, 'adb', return_value='Status: ok'), patch.object(server, 'parse_profiles', return_value={'profiles':self.rows()}):
                 response = client.post('/api/editor/deploy', headers=headers, json=dict(device_id='core', revision=draft['revision']))
             self.assertEqual(response.status_code, 200, response.json)
             self.assertEqual(events, ['dependency', 'layout'])
             draft = response.json['draft']
-            with patch.object(server, 'read_snapshot', return_value=response.json['snapshot']), patch.object(editor, 'wake_for_deploy'), patch.object(server.store, 'deploy_dependencies', side_effect=store.StoreError('Setup failed')), patch.object(editor.bridge, 'request') as write:
+            # A newly placed app must be prepared before its layout can be sent.
+            rows = self.rows()
+            rows[0]['homeData'].append(dict(id='dk.test.other', type='APPS', name='Other', iconScale=100))
+            draft = client.post('/api/editor/draft', headers=headers, json=dict(device_id='core', revision=draft['revision'], profiles=rows)).json['draft']
+            with patch.object(server, 'read_snapshot', return_value=response.json['snapshot']), patch.object(server, 'adb', return_value='Status: ok'), patch.object(editor, 'wake_for_deploy'), patch.object(server.store, 'deploy_dependencies', side_effect=store.StoreError('Setup failed')), patch.object(editor.bridge, 'request') as write:
                 response = client.post('/api/editor/deploy', headers=headers, json=dict(device_id='core', revision=draft['revision']))
                 self.assertEqual(response.status_code, 400)
                 write.assert_not_called()

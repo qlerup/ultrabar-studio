@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.48 Windows
+# UltraBar Studio — 0.52.49 Windows
+
+## 0.52.49 update
+
+Deploy applies changed app settings directly and skips unchanged installations and layout work after a verified deployment on the connected Core. Editing VivoCube button actions preserves the previously deployed screen image.
 
 ## 0.52.48 update
 

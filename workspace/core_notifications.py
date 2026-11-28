@@ -10,17 +10,17 @@ APK_PATH = re.compile(r'(/data/app/[a-zA-Z0-9_./=~+\-]+/base\.apk)')
 DIGEST = re.compile(r'^([a-f0-9]{64})\s')
 
 
-def installed_digest(server, target):
-    packages = server.adb('-s', target, 'shell', 'pm', 'list', 'packages', '-f', PACKAGE)
+def installed_digest(server, target, package_id=PACKAGE):
+    packages = server.adb('-s', target, 'shell', 'pm', 'list', 'packages', '-f', package_id)
     for line in packages.splitlines():
         path, _, package = line.removeprefix('package:').rpartition('=')
-        if package == PACKAGE:
+        if package == package_id:
             if not APK_PATH.fullmatch(path):
-                raise server.DeviceError('Could not verify the installed Core Notifications package.')
+                raise server.DeviceError('Could not verify the installed package path for ' + package_id + '.')
             result = server.adb('-s', target, 'shell', 'sha256sum', path)
             match = DIGEST.match(result)
             if not match:
-                raise server.DeviceError('Could not verify the installed Core Notifications APK.')
+                raise server.DeviceError('Could not verify the installed APK for ' + package_id + '.')
             return match[1]
     return None
 

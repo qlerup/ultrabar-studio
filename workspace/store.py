@@ -19,6 +19,7 @@ import updates
 import screen_sync
 import pc_standby
 import core_screensaver
+from core_notifications import installed_digest
 import app_settings_contract
 import bundle_contract
 import studio_contract
@@ -628,9 +629,10 @@ class Store:
             version=re.search(r'^\s*versionName=(\S+)',dump,re.M)
             if not version or version.group(1) not in c['lineosVersions']:raise StoreError('This app does not support the connected LineOS version.')
         prepared = screen_sync.prepare(server, target, p) if screen_sync.applies(p) else None
-        notify('Installing on CoreBAR. Keep the connection open…')
-        result=subprocess.run([str(server.ADB),'-s',target,'install','-r',str(path)],capture_output=True,timeout=120,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-        if result.returncode or 'Success' not in result.stdout.decode(errors='replace'):raise StoreError('Android rejected the installation. The existing app was not uninstalled. Check its signing identity, version and available storage.')
+        if installed_digest(server, target, p['android']['packageId']) != p['artifact']['sha256']:
+            notify('Installing on CoreBAR. Keep the connection open…')
+            result=subprocess.run([str(server.ADB),'-s',target,'install','-r',str(path)],capture_output=True,timeout=120,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            if result.returncode or 'Success' not in result.stdout.decode(errors='replace'):raise StoreError('Android rejected the installation. The existing app was not uninstalled. Check its signing identity, version and available storage.')
         dump=server.adb('-s',target,'shell','dumpsys','package',p['android']['packageId']).split('Hidden system packages:',1)[0]
         if not re.search(r'\bversionCode='+str(p['android']['versionCode'])+r'\b',dump):raise StoreError('Installation completed but its version could not be verified. Check Core before retrying.')
         if prepared is not None:
@@ -719,7 +721,7 @@ class Store:
         inspect_apk(self.server, path, package)
         return path
 
-    def deploy_dependencies(self,profiles,device,notify,background_apps=None):
+    def deploy_dependencies(self,profiles,device,notify,background_apps=None,only_packages=None):
         # No device access or package work unless an app is placed in a profile.
         requested={w['id'] for p in profiles for w in p.get('homeData',[]) if w.get('type')=='APPS'}
         background={a['id']:a for a in background_apps or []}
@@ -746,6 +748,7 @@ class Store:
                     raise StoreError('Update PC Standby from the Store, then Deploy to enable Studio monitoring.')
                 pc_standby.validate_identity(p)
             if p is None:
+                if only_packages is not None and package_id not in only_packages:continue
                 # Old profiles can contain app placeholders even after an APK was
                 # removed. Preserve those as before; only staged Store apps and
                 # explicit background requests are installation dependencies.
@@ -769,7 +772,8 @@ class Store:
                 if screensaver is not None:
                     raise StoreError('Choose one Core screensaver and remove the other before deploying.')
                 screensaver = service
-            plan.append((path, p, service))
+            if only_packages is None or package_id in only_packages:
+                plan.append((path, p, service))
         for path, p, service in plan:
             notify('Preparing '+p['name']+'…')
             placement = None if service else background.get(p['android']['packageId'])

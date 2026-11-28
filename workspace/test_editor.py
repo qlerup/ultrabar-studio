@@ -44,6 +44,66 @@ class EditorTests(unittest.TestCase):
     def save(self,rows):
         return self.post('/api/editor/draft',dict(device_id='core1',revision=self.draft['revision'],profiles=rows))
 
+    def test_incremental_deploy_settings_layout_and_package(self):
+        from contextlib import ExitStack
+        from test_app_settings_contract import schema
+        package = 'dk.test.clock'
+        other = 'dk.test.other'
+        def record(key):
+            return dict(id=key, name=key, type='corebar-app', version='1', settings=schema(),
+                        android=dict(packageId=key), artifact=dict(sha256='a'*64))
+        records = {key: record(key) for key in (package, other)}
+        initial = dict(self.draft, background_apps=[dict(id=key, name=key) for key in records],
+                       app_settings={key: editor.app_settings.validate_values(schema(), {}) for key in records})
+        path = editor.draft_path(server, 'core1')
+        editor.atomic_json(path, initial)
+        with ExitStack() as stack:
+            def mock(obj, method, **kw):
+                return stack.enter_context(patch.object(obj, method, **kw))
+            mock(server.store, 'records', return_value=records)
+            mock(server.store, 'dependencies', return_value=records)
+            deps = mock(server.store, 'deploy_dependencies', return_value=None)
+            mock(server, 'adb', return_value='boot1')
+            mock(editor.core_notifications, 'installed_digest', return_value='a'*64)
+            mock(server, 'read_snapshot', side_effect=lambda target: server.connection['snapshot'])
+            parsed = mock(server, 'parse_profiles', return_value={'profiles': initial['profiles']})
+            home = mock(editor, 'open_home', return_value=True)
+            send = mock(editor.bridge, 'request')
+            apply = mock(editor.app_settings, 'exchange')
+            def deploy():
+                result = self.post('/api/editor/deploy')
+                self.assertEqual(result.status_code, 200, result.json)
+                self.draft = result.json['draft']
+            deploy()
+            self.assertEqual(deps.call_count, 1)
+            send.assert_called_once()
+            for action in (apply, deps, home, send, self.wake_mock):
+                action.reset_mock()
+            self.draft['app_settings'][package]['delay'] = 2000
+            editor.atomic_json(path, self.draft)
+            deploy()
+            self.assertEqual(apply.call_args.args[1], package)
+            self.assertEqual(apply.call_args.args[3]['delay'], 2000)
+            apply.assert_called_once()
+            for action in (deps, home, send, self.wake_mock):
+                action.assert_not_called()
+            apply.reset_mock()
+            deploy()
+            apply.assert_not_called()
+            self.draft['profiles'][0]['name'] = 'Updated layout'
+            parsed.return_value = {'profiles': self.draft['profiles']}
+            editor.atomic_json(path, self.draft)
+            deploy()
+            send.assert_called_once()
+            home.assert_called_once()
+            deps.assert_not_called()
+            apply.assert_not_called()
+            records[package]['version'] = '2'
+            deploy()
+            self.assertEqual(deps.call_args.kwargs['only_packages'], {package})
+            send.assert_called_once()
+            home.assert_called_once()
+
     def test_create_profile_save_deploy_and_restore(self):
         original = profiles()
         created = dict(id='studio_profile_'+'a'*32, name='Work', default=False,
@@ -285,7 +345,7 @@ class EditorTests(unittest.TestCase):
 
     def test_core_rejection_cannot_report_an_unchanged_draft_as_deployed(self):
         with patch.object(server, 'read_snapshot', return_value=self.snapshot), \
-                patch.object(editor.bridge, 'request', side_effect=editor.bridge.BridgeRejected), \
+                patch.object(server, 'adb', return_value='boot1'), patch.object(editor.bridge, 'request', side_effect=editor.bridge.BridgeRejected), \
                 patch.object(server, 'parse_profiles', return_value={'profiles': profiles()}) as readback:
             response = self.post('/api/editor/deploy')
         self.assertEqual(response.status_code, 502)

@@ -1321,7 +1321,7 @@
     dialog.showModal();
     if(overwrite)$('deploy-cancel').focus();
   }
-  $('draft-deploy').onclick=()=>{if(!draft||working)return;if(draft.profiles.some(p=>p.homeData.some(w=>w._pcPending))){message('Finish the website or PC app settings and choose Apply settings before Deploy.',true);return;}const box=$('deploy-summary');box.replaceChildren();draft.profiles.forEach((p,i)=>{if(JSON.stringify(p)!==JSON.stringify(draft.base_profiles[i]))box.append(el('p','',`${p.name}: ${p.homeData.length} widgets · ${p.module.length} module configurations`));});if(Object.keys(draft.compact_profiles||{}).length)box.append(el('p','','Apply mixed widget sizes to CoreBAR.'));if(!box.children.length)box.append(el('p','','Deploy will verify and resend this layout and apply background app changes.'));box.append(el('p','','Background / Core Notifications (built in)'));for(const app of draft.background_apps||[])box.append(el('p','','Background / '+app.name+' (no bar space)'));showDeployConfirmation();};
+  $('draft-deploy').onclick=()=>{if(!draft||working)return;if(draft.profiles.some(p=>p.homeData.some(w=>w._pcPending))){message('Finish the website or PC app settings and choose Apply settings before Deploy.',true);return;}const box=$('deploy-summary');box.replaceChildren();draft.profiles.forEach((p,i)=>{if(JSON.stringify(p)!==JSON.stringify(draft.base_profiles[i]))box.append(el('p','',`${p.name}: ${p.homeData.length} widgets · ${p.module.length} module configurations`));});if(!box.children.length)box.append(el('p','','Studio will check Core and apply the changes needed for this draft.'));showDeployConfirmation();};
   $('deploy-cancel').onclick=()=>$('deploy-dialog').close();
   $('deploy-progress').addEventListener('cancel',event=>{if($('deploy-progress-close').disabled)event.preventDefault();});
   $('deploy-progress-close').onclick=()=>$('deploy-progress').close();
@@ -1358,7 +1358,7 @@
       if(!response.ok)throw new Error(data.error||'Deployment failed.');
       coreConflictHash=null;
       draft=data.draft;snapshot=data.snapshot;dirty=false;history=[];render();renderEditor();message(data.message);label.textContent=data.message;
-      const complete=data.activated===true && data.widgets_ready===true;
+      const complete=data.home_unchanged===true || (data.activated===true && data.widgets_ready===true);
       box.dataset.state=complete?'success':'error';$('deploy-progress-title').textContent=complete?'Deployment complete':data.activated?'Layout saved - widgets pending':'Layout saved - home unavailable';close.textContent='Done';
       $('deploy-progress-help').textContent='You can close this window and continue editing.';
       setTimeout(()=>{captureScreen();captureCubes();},1000);

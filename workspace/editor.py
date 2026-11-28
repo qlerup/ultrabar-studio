@@ -16,7 +16,7 @@ import widget_images
 import app_settings
 import core_screensaver
 import core_notifications
-from pc_standby import placed as standby_placed
+from pc_standby import PACKAGE_ID as pc_standby_id, placed as standby_placed
 
 
 class EditError(ValueError):
@@ -420,6 +420,33 @@ def matches(expected, actual):
     return expected == actual
 
 
+def deploy_inputs(server, draft, package_plan):
+    from updates import VERSION
+    from vivo import artwork_inputs
+    profiles = draft['profiles']
+    cards = [card for profile in profiles for card in profile['homeData']]
+    background = {app['id']: app.get('settings', {}) for app in draft.get('background_apps', [])}
+    requested = set(background) | {card['id'] for card in cards if card['type'] == 'APPS'}
+    from native_widgets import specifications
+    native = specifications(profiles)
+    for params in native.values():
+        if params.get('companionApp'):
+            requested.add(params['companionApp'])
+    packages = server.store.dependencies() if requested else {}
+    apps = {key: [server.store.fingerprint(packages[key]) if key in packages else None,
+                  background.get(key)] for key in requested}
+    widget_packages = {spec.get('packageId') for spec in native.values()}
+    widgets = {key: value for key, value in package_plan.items() if key in widget_packages}
+    return dict(version=VERSION, native=bool(native), widgets=widgets, profiles=digest(profiles), apps=apps, packages=package_plan,
+                settings=draft.get('app_settings', {}), compact=draft['compact_profiles'],
+                pictures=sorted({v for card in cards if (v := widget_images.picture_hash(card.get('icon')))}),
+                vivo=artwork_inputs(profiles, draft.get('vivo_screens', {})))
+
+
+def changed_entries(before, after):
+    return {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+
+
 def deploy_conflict(core_hash):
     return jsonify(error='Settings on CoreBAR changed. Confirm that you want to replace them with your draft.',
                    core_profile_hash=core_hash), 409
@@ -613,58 +640,109 @@ def register_editor(server):
             rollback['vivo_screens']=saved_vivo(server,latest['device_id'])
             rollback['compact_profiles']=saved_compact_profiles(server, latest)
             rollback_path = draft_path(server, latest['device_id']).with_suffix('.rollback.json')
+            target = server.connection['target']
+            receipt = draft_path(server, latest['device_id']).with_suffix('.deployed.json')
+            try:
+                previous = json.loads(receipt.read_text(encoding='utf-8'))
+            except (FileNotFoundError, ValueError):
+                previous = {}
+            if not isinstance(previous, dict):
+                previous = {}
+            interrupted = previous.get('in_progress') is True
+            last_screensaver = previous.pop('screensaver', None)
+            desired = deploy_inputs(server, draft, package_plan)
+            boot = server.adb('-s', target, 'shell', 'cat', '/proc/sys/kernel/random/boot_id')
+            desired['boot'] = boot if isinstance(boot, str) else ''
+            full = (previous.keys() != desired.keys() or previous['boot'] != desired['boot']
+                    or previous['version'] != desired['version'] or previous['profiles'] != core_hash or overwrite)
+            if full:
+                previous = {}
+            apps = changed_entries(previous.get('apps', {}), desired['apps'])
+            if not full:
+                for package_id, (fingerprint, _) in desired['apps'].items():
+                    if fingerprint and package_id not in apps:
+                        actual = core_notifications.installed_digest(server, target, package_id)
+                        if actual != fingerprint.split('|', 1)[1]:
+                            apps.add(package_id)
+            settings = changed_entries(previous.get('settings', {}), desired['settings']) | apps
+            write_layout = full or desired['profiles'] != core_hash
+            refresh_home = (write_layout or previous.get('compact') != desired['compact']
+                            or previous.get('widgets') != desired['widgets'])
+            update_vivo = full or previous.get('vivo') != desired['vivo']
+            update_apps = full or bool(apps)
+            # A failed or interrupted operation must be reconciled on the next Deploy.
+            if previous == desired and not apps:
+                server.connection['snapshot'] = latest
+                return jsonify(draft=draft, snapshot=latest, home_unchanged=True, message='Core is already up to date.')
             atomic_json(rollback_path, rollback)
-            stage('Waking Core and waiting for the screen…')
-            wake_for_deploy(server, server.connection['target'])
-            stage('Preparing Core Notifications...')
-            core_notifications.provision(server, server.connection['target'])
-            stage('Preparing widget pictures on Core...')
-            widget_images.deploy_pictures(server,draft['profiles'],server.connection['target'])
-            screensaver = server.store.deploy_dependencies(draft['profiles'],draft['device_id'],stage,draft.get('background_apps',[]))
-            server.store.stop_removed_background(rollback['background_apps'],draft.get('background_apps',[]),draft['profiles'])
-            stage('Applying app settings and waiting for confirmation...')
-            app_settings.deploy(server, app_settings.deployment_values(server, draft))
-            if (draft.get('vivo_screens') or any(module.get('productId') == 'VIVO_CUBE'
-                    for profile in draft['profiles'] for module in profile['module'])):
-                stage('Stopping the module search before sending VivoCube artwork…')
-                if not server.module_discovery.stop():
-                    raise EditError('The module search is still stopping. Wait for it to finish, then retry Deploy.')
-            vivo.deploy(server,draft['profiles'],draft.setdefault('vivo_screens',{}),server.connection['target'],stage,lambda:atomic_json(draft_path(server,draft['device_id']),draft),previous_screens=rollback['vivo_screens'])
-            stage('Preparing the widget runtime on Core…')
-            server.native_widgets.prepare(draft['profiles'], server.connection['target'], core_layouts)
+            atomic_json(receipt, {'in_progress': True})
+            if refresh_home or update_apps or update_vivo:
+                stage('Waking Core and waiting for the screen...')
+                wake_for_deploy(server, target)
+            if full:
+                stage('Preparing Core Notifications...')
+                core_notifications.provision(server, target)
+            new_pictures = set(desired['pictures']) - set(previous.get('pictures', []))
+            if new_pictures:
+                stage('Preparing widget pictures on Core...')
+                widget_images.deploy_pictures(server, draft['profiles'], target, new_pictures)
+            screensaver = last_screensaver
+            if update_apps:
+                screensaver = server.store.deploy_dependencies(draft['profiles'], draft['device_id'], stage,
+                    draft.get('background_apps', []), only_packages=None if full else apps)
+                server.store.stop_removed_background(rollback['background_apps'], draft.get('background_apps', []), draft['profiles'])
+            if full or settings:
+                values = app_settings.deployment_values(server, draft, only_packages=None if full else settings)
+                if values:
+                    stage('Applying app settings and waiting for confirmation...')
+                    app_settings.deploy(server, values)
+            if update_vivo:
+                if desired['vivo'][0] or desired['vivo'][1]:
+                    stage('Stopping the module search before sending VivoCube artwork...')
+                    if not server.module_discovery.stop():
+                        raise EditError('The module search is still stopping. Wait for it to finish, then retry Deploy.')
+                vivo.deploy(server,draft['profiles'],draft.setdefault('vivo_screens',{}),target,stage,lambda:atomic_json(draft_path(server,draft['device_id']),draft),previous_screens=rollback['vivo_screens'],check_cache=interrupted)
+            needs_runtime = desired['native'] or bool(core_layouts)
+            first_runtime = not (previous.get('native') or previous.get('compact'))
+            if refresh_home and (full or needs_runtime and (first_runtime or not server.native_widgets.token
+                                                           or server.native_widgets.target != target)):
+                stage('Preparing the widget runtime on Core...')
+                server.native_widgets.prepare(draft['profiles'], target, core_layouts)
             if overwrite:
                 raw = server.adb('-s', server.connection['target'], 'exec-out', 'cat', server.PREFERENCES, binary=True)
                 before_write = digest(server.parse_profiles(raw)['profiles'])
                 if before_write != core_hash:
                     return deploy_conflict(before_write)
-            # A timeout is ambiguous: always read back, and never blindly resend a write.
-            stage('Sending the layout and settings to Core…')
             acknowledged = True
-            try:
-                bridge.request(server.connection['target'], server.adb, server.ROOT, 1108, payload)
-            except bridge.PairingRequired:
-                return jsonify(error=approval_error, backup=latest['backup']), 409
-            except bridge.BridgeRejected:
-                return jsonify(error='CoreBAR rejected the layout. Your draft and pre-deploy backup are preserved.',
-                               backup=latest['backup'], acknowledged=False), 502
-            except Exception:
-                acknowledged = False
-            stage('Reading back and verifying the saved settings…')
-            verified = None
-            for attempt in range(4):
-                if attempt:
-                    time.sleep(.4)
+            verified = latest['profiles']
+            if write_layout:
+                # A timeout is ambiguous: always read back, and never blindly resend a write.
+                stage('Sending the layout and settings to Core…')
                 try:
-                    raw = server.adb('-s', server.connection['target'], 'exec-out', 'cat', server.PREFERENCES, binary=True)
-                    actual = server.parse_profiles(raw)['profiles']
-                    if matches(draft['profiles'], actual):
-                        verified = actual
-                        break
-                except server.DeviceError:
-                    pass
-            if verified is None:
-                return jsonify(error='Deployment could not be verified. Core may have changed. Your draft and pre-deploy backup are preserved; reload device settings before retrying.',
-                               backup=latest['backup'], acknowledged=acknowledged), 502
+                    bridge.request(server.connection['target'], server.adb, server.ROOT, 1108, payload)
+                except bridge.PairingRequired:
+                    return jsonify(error=approval_error, backup=latest['backup']), 409
+                except bridge.BridgeRejected:
+                    return jsonify(error='CoreBAR rejected the layout. Your draft and pre-deploy backup are preserved.',
+                                   backup=latest['backup'], acknowledged=False), 502
+                except Exception:
+                    acknowledged = False
+                stage('Reading back and verifying the saved settings…')
+                verified = None
+                for attempt in range(4):
+                    if attempt:
+                        time.sleep(.4)
+                    try:
+                        raw = server.adb('-s', server.connection['target'], 'exec-out', 'cat', server.PREFERENCES, binary=True)
+                        actual = server.parse_profiles(raw)['profiles']
+                        if matches(draft['profiles'], actual):
+                            verified = actual
+                            break
+                    except server.DeviceError:
+                        pass
+                if verified is None:
+                    return jsonify(error='Deployment could not be verified. Core may have changed. Your draft and pre-deploy backup are preserved; reload device settings before retrying.',
+                                   backup=latest['backup'], acknowledged=acknowledged), 502
             atomic_json(background_path(server,latest['device_id']),draft.get('background_apps',[]))
             atomic_json(settings_path(server,latest['device_id']),draft.get('app_settings',{}))
             atomic_json(vivo_path(server,latest['device_id']),draft.get('vivo_screens',{}))
@@ -682,26 +760,31 @@ def register_editor(server):
                 # BatchProfileMessage saves/reloads modules but does not publish the home refresh event.
                 # Restart only LineOS (not CoreBridge, Android, or our screen-sync service).
                 target = server.connection['target']
-                if screensaver:
+                update_screensaver = (full or screensaver != last_screensaver
+                                      or bool(screensaver and screensaver.split('/', 1)[0] in apps))
+                if update_screensaver and screensaver:
                     stage('Configuring the Core screensaver...')
-                core_screensaver.reconcile(server, target, latest['device_id'], screensaver)
-                stage('Restarting the Core home screen…')
-                target = server.connection['target']
-                activated = open_home(server, target, restart=True)
-                stage('Waiting for widgets to become ready...')
-                server.native_widgets.configure(verified, target, core_layouts)
-                needs_runtime = bool(server.native_widgets.specs or core_layouts)
-                if activated and needs_runtime:
-                    server.native_widgets.ready.wait(8)
-                # Home can crash after the initial launch, while restoring its widgets.
-                if not home_visible(server, target):
-                    stage('Opening the Core home screen again...')
-                    activated = open_home(server, target, restart=False)
+                if update_screensaver:
+                    core_screensaver.reconcile(server, target, latest['device_id'], screensaver)
+                activated = widgets_ready = True
+                if refresh_home:
+                    stage('Restarting the Core home screen…')
+                    target = server.connection['target']
+                    activated = open_home(server, target, restart=True)
+                    stage('Waiting for widgets to become ready...')
+                    server.native_widgets.configure(verified, target, core_layouts)
+                    needs_runtime = bool(server.native_widgets.specs or core_layouts)
                     if activated and needs_runtime:
                         server.native_widgets.ready.wait(8)
-                activated = home_visible(server, target)
-                widgets_ready = not needs_runtime or server.native_widgets.ready.is_set()
-                if screensaver:
+                    # Home can crash after the initial launch, while restoring its widgets.
+                    if not home_visible(server, target):
+                        stage('Opening the Core home screen again...')
+                        activated = open_home(server, target, restart=False)
+                        if activated and needs_runtime:
+                            server.native_widgets.ready.wait(8)
+                    activated = home_visible(server, target)
+                    widgets_ready = not needs_runtime or server.native_widgets.ready.is_set()
+                if update_screensaver and screensaver:
                     core_screensaver.activate(server, target, latest['device_id'], screensaver)
                 if not activated:
                     note = 'Studio could not confirm the Core home screen after reopening it. Your layout is already saved.'
@@ -710,10 +793,19 @@ def register_editor(server):
                 else:
                     note = 'Core home is open with the updated layout.'
                 standby_enabled = standby_placed(draft['profiles'], draft.get('background_apps', []))
-                if standby_enabled or standby_placed(rollback['profiles'], rollback['background_apps']):
-                    stage('Confirming PC Standby with Studio…')
-                server.pc_standby.reconcile(target, latest['device_id'], standby_enabled)
-                server.store.mark_deployed(latest['device_id'],package_plan)
+                if update_apps and (full or standby_enabled != standby_placed(rollback['profiles'], rollback['background_apps']) or pc_standby_id in apps):
+                    if standby_enabled:
+                        stage('Confirming PC Standby with Studio...')
+                    server.pc_standby.reconcile(target, latest['device_id'], standby_enabled)
+                if full or package_plan != previous.get('packages'):
+                    server.store.mark_deployed(latest['device_id'],package_plan)
+                if activated and widgets_ready:
+                    desired['profiles'] = digest(verified)
+                    desired['vivo'] = vivo.artwork_inputs(verified, new_draft['vivo_screens'])
+                    atomic_json(receipt, dict(desired, screensaver=screensaver))
+                if not refresh_home:
+                    return jsonify(draft=new_draft, snapshot=snapshot, home_unchanged=True,
+                                   message='Changes applied to Core.')
             except (StoreError, server.DeviceError, EditError) as exc:
                 return jsonify(draft=new_draft, snapshot=snapshot, layout_saved=True,
                                error='Layout saved on CoreBAR. ' + str(exc)), 502
