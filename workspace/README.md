@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.49 Windows
+# UltraBar Studio — 0.52.50 Windows
+
+## 0.52.50 update
+
+Choose a module input and drag actions from the library into its ordered sequence.
 
 ## 0.52.49 update
 

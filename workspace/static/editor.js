@@ -15,7 +15,7 @@
     const saved=localStorage.getItem(testVolumeKey);
     if(saved!==null&&/^([0-9]|[1-9][0-9]|100)$/.test(saved))notificationTestVolume=Number(saved);
   }catch{}
-  let inputChoices=[], actionType='', actionChoiceItems=[], editingActionIndex=null, actionSaving=false;
+  let inputChoices=[], actionType='', actionChoiceItems=[], editingActionIndex=null, insertActionIndex=null, actionSaving=false;
   const pcWidgetForms=new Map();
   const appSettingsDefs=new Map();
   const studioBindings=new Map();
@@ -349,7 +349,7 @@
       return;
     }
     node.draggable=true;node.addEventListener('dragstart',event=>{if(working){event.preventDefault();return;}drag=payload;event.dataTransfer.setData('text/plain','ultrabar-studio');event.dataTransfer.effectAllowed='copyMove';node.classList.add('dragging');});node.addEventListener('dragend',()=>{drag=null;node.classList.remove('dragging');document.querySelectorAll('.drop-target').forEach(n=>n.classList.remove('drop-target'));});}
-  function dropzone(node,handler){node.addEventListener('dragover',event=>{if(!drag||working)return;event.preventDefault();event.stopPropagation();node.classList.add('drop-target');});node.addEventListener('dragleave',()=>node.classList.remove('drop-target'));node.addEventListener('drop',event=>{if(!drag||working)return;event.preventDefault();event.stopPropagation();node.classList.remove('drop-target');handler(drag);drag=null;});}
+  function dropzone(node,handler){node.addEventListener('dragover',event=>{if(!drag||working)return;event.preventDefault();event.stopPropagation();node.classList.add('drop-target');});node.addEventListener('dragleave',()=>node.classList.remove('drop-target'));node.addEventListener('drop',event=>{if(!drag||working)return;event.preventDefault();event.stopPropagation();node.classList.remove('drop-target');handler(drag,event);drag=null;});}
   const libraryExpanded={ultrabar:true,studio:true,store:true,installed:false};
   const builtInCoreApps=new Set(['com.ultrabar.calculator','com.ultrabar.alarmclock','com.aiks.leisuregame','com.aiks.aurorasniper','com.ultrabar.whitenoise','com.stellarring.screensaver','com.flip.screensaver']);
   function libraryGroup(w){
@@ -1100,7 +1100,7 @@
     }
     if(focused)[...box.children].find(b=>b.dataset.inputKey===focused)?.focus({preventScroll:true});
     $('action-step-type').hidden=!inputKey;
-    $('action-step-type-help').textContent=currentInput()?`When you use ${currentInput().label.toLowerCase()}, what should happen?`:'';
+    $('action-board').hidden=!inputKey;
     renderActionLibrary();renderSequence();
   }
   function inputScene(create=false){
@@ -1131,18 +1131,20 @@
   function pcParam(a){return {output:10,payload:{action:'studioAction',params:{id:a.id}}};}
   function pcAction(a){return {type:'PC_CONTROL',values:[{id:'1',value:pcParam(a)}]};}
   function actionLibrary(){
-    const list=apps.map(w=>({type:'ACTIVITY',id:'activity',values:[{id:'1',value:w.id}]}));list.push(...pcActions.map(pcAction));
+    const list=[...apps,...storePresets].filter(w=>w.type==='APPS').map(w=>({type:'ACTIVITY',id:'activity',values:[{id:'1',value:w.id}]}));list.push(...pcActions.map(pcAction));
     function walk(v){if(!v||typeof v!=='object')return;if(Array.isArray(v.actions))list.push(...v.actions);else Object.values(v).forEach(walk);}
     draft.profiles.forEach(p=>walk(p.module));const seen=new Set();return list.filter(a=>{const key=JSON.stringify(a);if(seen.has(key))return false;seen.add(key);return true;});
   }
   function resetActionComposer(){
-    actionType='';editingActionIndex=null;actionChoiceItems=[];
+    actionType='';editingActionIndex=null;insertActionIndex=null;actionChoiceItems=[];
     $('action-setup-form').reset();$('action-setup-error').textContent='';$('action-feedback').textContent='';
     $('action-step-settings').hidden=true;
   }
   function renderActionLibrary(){
     if(!draft)return;
-    const other=actionLibrary().filter(a=>a.type!=='ACTIVITY'&&!a.type?.startsWith('PC_'));
+    const library=actionLibrary();
+    if(inputKey&&!drag)renderReadyActions(library);
+    const other=library.filter(a=>a.type!=='ACTIVITY'&&!a.type?.startsWith('PC_'));
     for(const b of document.querySelectorAll('[data-action-type]')){b.setAttribute('aria-pressed',String(b.dataset.actionType===actionType));if(b.dataset.actionType==='existing')b.hidden=!other.length;}
     $('action-step-settings').hidden=!inputKey||!actionType;
     if(!actionType)return;
@@ -1170,11 +1172,42 @@
     $('action-choice-label').textContent=actionType==='core-app'?'App on CoreBAR':'Saved action';
     if(!actionChoiceItems.length){$('action-choice-empty').hidden=false;$('action-choice-empty').textContent=actionType==='core-app'?'No Core apps are available. Refresh the connection to load apps from CoreBAR.':'No saved actions of this type are available. Choose Open website or Open PC program to create a PC action.';}
   }
-  function chooseActionType(type){if(working||actionSaving)return;const index=editingActionIndex;resetActionComposer();editingActionIndex=index;actionType=type;renderActionLibrary();}
+  function renderReadyActions(actions){
+    const box=$('action-ready');
+    const key=JSON.stringify(actions.map(a=>[a,actionName(a)]));
+    if(box.dataset.items===key)return;
+    box.dataset.items=key;box.replaceChildren();
+    if(!actions.length)return;
+    box.append(el('h4','','Ready to add'));
+    for(const action of actions){
+      const item=button(actionName(action),()=>assignReadyAction(action),'library-item');
+      draggable(item,{kind:'action-new',action});box.append(item);
+    }
+  }
+  function chooseActionType(type,index=null){
+    if(working||actionSaving)return;
+    resetActionComposer();insertActionIndex=index;actionType=type;renderActionLibrary();
+    (type==='website'||type==='program'?$('action-target'):$('action-choice')).focus();
+  }
   function commitWizardAction(a,artwork=null){
-    const index=editingActionIndex;resetActionComposer();
-    change(()=>{const scene=inputScene(true);scene.actions??=[];if(index!==null)scene.actions.splice(index,1,clone(a));else scene.actions.push(clone(a));if(artwork){draft.vivo_screens??={};draft.vivo_screens[moduleSerial]=artwork;}});
-    $('action-feedback').textContent=(index===null?'Action added.':'Action updated.')+' Save your draft, then Deploy to Core when ready.';
+    const edit=editingActionIndex,insert=insertActionIndex;resetActionComposer();
+    change(()=>{
+      const scene=inputScene(true);scene.actions??=[];
+      scene.actions.splice(edit??insert??scene.actions.length,edit===null?0:1,clone(a));
+      if(artwork){draft.vivo_screens??={};draft.vivo_screens[moduleSerial]=artwork;}
+    });
+    $('action-feedback').textContent=edit===null?'Action added.':'Action updated.';
+  }
+  async function assignReadyAction(action,index=null){
+    if(!inputKey||actionSaving||working)return;
+    resetActionComposer();insertActionIndex=index;
+    const context=[draft.device_id,current().id,moduleSerial,inputKey].join('|');
+    actionSaving=true;updateControls();
+    try{
+      const artwork=await prepareVivoPicture(action);
+      if(context===[draft?.device_id,current()?.id,moduleSerial,inputKey].join('|'))commitWizardAction(action,artwork);
+    }catch(error){$('action-feedback').textContent=error.message;}
+    finally{actionSaving=false;updateControls();renderActionLibrary();}
   }
   function editAssignedAction(a,index){
     resetActionComposer();editingActionIndex=index;const saved=savedPcAction(a);
@@ -1184,7 +1217,10 @@
     else{const match=actionChoiceItems.findIndex(item=>JSON.stringify(item)===JSON.stringify(a));if(match>=0)$('action-choice').value=String(match);}
     $('action-step-settings').scrollIntoView({block:'nearest'});
   }
-  for(const b of document.querySelectorAll('[data-action-type]'))b.onclick=()=>chooseActionType(b.dataset.actionType);
+  for(const b of document.querySelectorAll('[data-action-type]')){
+    b.onclick=()=>chooseActionType(b.dataset.actionType);
+    draggable(b,{kind:'action-template',type:b.dataset.actionType});
+  }
   $('action-setup-cancel').onclick=()=>{resetActionComposer();renderActionLibrary();};
   $('action-browse-program').onclick=async()=>{
     const browse=$('action-browse-program'),context=[draft.device_id,current().id,moduleSerial,inputKey,actionType].join('|');browse.disabled=true;
@@ -1210,14 +1246,19 @@
     }catch(error){$('action-setup-error').textContent=error.message;}
     finally{actionSaving=false;busy=false;updateControls();renderActionLibrary();}
   };
-  function addAction(a,index=null){if(!inputKey){message('Select a module input first.',true);return;}change(()=>{const s=inputScene(true);s.actions??=[];s.actions.splice(index??s.actions.length,0,clone(a));});}
+  function dropAction(data,index){
+    if(!inputKey||actionSaving||working)return;
+    if(data.kind==='action-new')assignReadyAction(data.action,index);
+    if(data.kind==='action-template')chooseActionType(data.type,index);
+    if(data.kind==='action-move')moveAction(data.index,index);
+  }
   function moveAction(from,to){resetActionComposer();change(()=>{const list=inputScene().actions;const [a]=list.splice(from,1);list.splice(to>from?to-1:to,0,a);});}
   function renderSequence(){
     const box=$('action-sequence');box.replaceChildren();$('assigned-actions').hidden=!inputKey;$('action-input-title').textContent=currentInput()?'Actions for '+currentInput().label:'Assigned actions';
-    const actions=inputScene()?.actions||[];actions.forEach((a,i)=>{const row=el('div','sequence-item');row.append(el('span','step-number',String(i+1).padStart(2,'0')),el('strong','',actionName(a)),el('small','muted',actionDetail(a)));const controls=el('div','sequence-buttons');controls.append(button('Edit',()=>editAssignedAction(a,i)),button('↑',()=>moveAction(i,Math.max(0,i-1))),button('↓',()=>moveAction(i,Math.min(actions.length,i+2))),button('Remove',()=>{resetActionComposer();change(()=>inputScene().actions.splice(i,1));}));row.append(controls);draggable(row,{kind:'action-move',index:i});dropzone(row,data=>{if(data.kind==='action-new')addAction(data.action,i);if(data.kind==='action-move')moveAction(data.index,i);});box.append(row);});
-    if(!actions.length)box.append(el('p','canvas-empty','No actions assigned yet. Choose what happens in step 2, then fill in step 3.'));
+    const actions=inputScene()?.actions||[];actions.forEach((a,i)=>{const row=el('div','sequence-item');row.append(el('span','step-number',String(i+1).padStart(2,'0')),el('strong','',actionName(a)),el('small','muted',actionDetail(a)));const controls=el('div','sequence-buttons');controls.append(button('Edit',()=>editAssignedAction(a,i)),button('↑',()=>moveAction(i,Math.max(0,i-1))),button('↓',()=>moveAction(i,Math.min(actions.length,i+2))),button('Remove',()=>{resetActionComposer();change(()=>inputScene().actions.splice(i,1));}));row.append(controls);draggable(row,{kind:'action-move',index:i});dropzone(row,(data,event)=>{const bounds=row.getBoundingClientRect();dropAction(data,i+(event.clientY>bounds.top+bounds.height/2?1:0));});box.append(row);});
+    box.append(el('p','action-drop-hint',actions.length?'Drop here to add to the end':'Drop the first action here'));
   }
-  dropzone($('action-sequence'),data=>{if(data.kind==='action-new')addAction(data.action);if(data.kind==='action-move')moveAction(data.index,inputScene().actions.length);});
+  dropzone($('action-sequence'),data=>dropAction(data,inputScene()?.actions?.length||0));
   async function save(profiles=draft.profiles){const response=await (await api('/api/editor/draft',{method:'POST',body:JSON.stringify({device_id:draft.device_id,revision:draft.revision,profiles,background_apps:draft.background_apps||[],app_settings:draft.app_settings||{},vivo_screens:draft.vivo_screens||{},compact_profiles:draft.compact_profiles||{}})})).json();draft=response.draft;dirty=false;updateControls();}
   async function operation(fn){if(working||!draft)return;working=true;busy=true;controls();updateControls();try{await fn();}catch(error){message(error.message,true);}finally{working=false;busy=false;controls();updateControls();}}
   function readPc(){

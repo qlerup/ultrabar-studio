@@ -236,3 +236,16 @@ body.editing #connection-dialog #discovery-results{display:grid!important}
 #store-progress[data-state=cancelled] .deploy-state-icon::before{content:'\00d7'}
 
 .store-version-notice{border-left:2px solid #e6c27a;background:#e6c27a0c;color:#f3d59c;padding:10px 12px;font-size:12px;line-height:1.6;border-radius:4px}
+
+#action-board{display:grid;grid-template-columns:minmax(210px,280px) minmax(0,1fr);align-items:start;gap:18px;margin-top:18px}
+#action-board[hidden]{display:none}
+.action-board-main{min-width:0}
+.action-palette{max-height:72vh;overflow:auto}
+.action-palette .action-type-choices{grid-template-columns:1fr}
+.action-palette button[draggable]{cursor:grab}
+.action-palette .action-type-choices button{padding:10px 12px;gap:2px}
+#action-ready .library-item{width:100%;margin:4px 0;text-align:left;overflow-wrap:anywhere}
+#action-board .assigned-actions{margin:0}
+.action-board-main .action-step{margin-top:14px}
+.action-drop-hint{border:1px dashed var(--line);padding:22px 12px;text-align:center;color:var(--muted);font-size:13px}
+@media(max-width:750px){#action-board{grid-template-columns:minmax(0,1fr)}.action-palette{max-height:260px}}
