@@ -41,6 +41,15 @@ class ShortcutImageTests(unittest.TestCase):
         self.assertEqual(Image.open(io.BytesIO(website)).size,(512,512))
         self.assertEqual(Image.open(io.BytesIO(program)).format,'PNG')
 
+    def test_profile_picture_transfers_without_a_widget_reference(self):
+        image = widget_images.store_picture(self.server, png())
+        raw = widget_images.read_picture(self.server, image['sha256'])
+        self.server.adb.return_value = raw
+        profiles = [dict(icon=image['icon'], homeData=[])]
+        widget_images.deploy_pictures(self.server, profiles, 'core')
+        writes = [c.kwargs['input_data'] for c in self.server.adb.call_args_list if 'input_data' in c.kwargs]
+        self.assertEqual(writes, [raw])
+
     def test_deploy_transfers_and_verifies_exact_picture_bytes(self):
         image=widget_images.store_picture(self.server,png());raw=widget_images.read_picture(self.server,image['sha256'])
         self.server.adb.return_value=raw

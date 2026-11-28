@@ -1259,7 +1259,7 @@
     box.append(el('p','action-drop-hint',actions.length?'Drop here to add to the end':'Drop the first action here'));
   }
   dropzone($('action-sequence'),data=>dropAction(data,inputScene()?.actions?.length||0));
-  async function save(profiles=draft.profiles){const response=await (await api('/api/editor/draft',{method:'POST',body:JSON.stringify({device_id:draft.device_id,revision:draft.revision,profiles,background_apps:draft.background_apps||[],app_settings:draft.app_settings||{},vivo_screens:draft.vivo_screens||{},compact_profiles:draft.compact_profiles||{}})})).json();draft=response.draft;dirty=false;updateControls();}
+  async function save(profiles=draft.profiles,extra={}){const response=await (await api('/api/editor/draft',{method:'POST',body:JSON.stringify({device_id:draft.device_id,revision:draft.revision,profiles,background_apps:draft.background_apps||[],app_settings:draft.app_settings||{},vivo_screens:draft.vivo_screens||{},compact_profiles:draft.compact_profiles||{},...extra})})).json();draft=response.draft;dirty=false;updateControls();}
   async function operation(fn){if(working||!draft)return;working=true;busy=true;controls();updateControls();try{await fn();}catch(error){message(error.message,true);}finally{working=false;busy=false;controls();updateControls();}}
   function readPc(){
     if(!pcRequest)pcRequest=api('/api/pc').then(response=>response.json()).finally(()=>{pcRequest=null;});
@@ -1310,6 +1310,83 @@
   }
   function addPcWidget(a){addWidget({id:'studio_pc_'+a.id,type:'PC_CONTROL',name:a.name,icon:'resId://pc_control_def_icon',iconScale:75,param:pcParam(a)});}
   $('pc-connect').onclick=async()=>{try{await api('/api/pc/connect',{method:'POST',body:'{}'});await refreshPc();}catch(error){message(error.message,true);}};
+  let managed=[], managedId='', managerBusy=false;
+  const managerProfile=()=>managed.find(p=>p.id===managedId);
+  function profileBadge(profile){
+    const badge=el('span','profile-badge',(profile.name||'?').slice(0,1));
+    const hash=widgetPictureHash(profile.icon);
+    if(hash)showShortcutPicture('/api/pc/images/'+hash,badge);
+    else if(typeof profile.icon==='string'&&profile.icon.startsWith('https://sslcdn.lifex360.com/icon/')){
+      const img=el('img');img.alt='';img.referrerPolicy='no-referrer';img.onerror=()=>img.remove();img.src=profile.icon;badge.append(img);
+    }
+    return badge;
+  }
+  function renderManagedList(){
+    const list=$('managed-profiles');list.replaceChildren();
+    for(const p of managed){
+      const b=button('',()=>{managedId=p.id;renderManager();},'profile-button');
+      b.setAttribute('aria-pressed',String(p.id===managedId));
+      b.append(profileBadge(p),el('span','profile-caption',p.name||'Unnamed profile'));
+      if(p.default)b.append(el('small','muted','Default'));
+      list.append(b);
+    }
+  }
+  function renderManager(){
+    const p=managerProfile();renderManagedList();
+    $('managed-name').value=p.name;$('managed-icon').value='';
+    $('managed-default').checked=!!p.default;$('managed-default').disabled=!!p.default;
+    $('profile-delete').disabled=managed.length===1;$('profile-add').disabled=managed.length>=64;
+    $('profile-clear-icon').disabled=!p.icon;
+  }
+  function lockManager(value){
+    managerBusy=value;
+    for(const id of ['profile-details','profiles-save','profiles-cancel'])$(id).disabled=value;
+    $('managed-profiles').inert=value;$('profile-add').disabled=value||managed.length>=64;
+  }
+  $('nav-profiles').onclick=async()=>{
+    if(!snapshot||working||actionSaving||busy)return;
+    await openEditor();if(!draft||draft.device_id!==snapshot?.device_id)return;
+    managed=clone(draft.profiles);managedId=current().id;$('profiles-message').textContent='';
+    renderManager();$('profiles-dialog').showModal();
+  };
+  $('managed-name').oninput=e=>{managerProfile().name=e.target.value;renderManagedList();};
+  $('managed-default').onchange=()=>{for(const p of managed)p.default=p.id===managedId;renderManager();};
+  $('managed-icon').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    const p=managerProfile();lockManager(true);
+    try{const body=new FormData();body.append('image',file);p.icon=(await(await api('/api/pc/images',{method:'POST',body})).json()).image.icon;$('profiles-message').textContent='';}
+    catch(error){$('profiles-message').textContent=error.message;}
+    finally{lockManager(false);renderManager();}
+  };
+  $('profile-clear-icon').onclick=()=>{managerProfile().icon='';renderManager();};
+  $('profile-add').onclick=()=>{
+    const p={id:'studio_profile_'+crypto.randomUUID().replaceAll('-',''),name:'New profile',default:false,showName:true,iconScale:100,homeData:[],module:[]};
+    managed.push(p);managedId=p.id;renderManager();$('managed-name').select();
+  };
+  $('profile-delete').onclick=()=>{
+    const p=managerProfile();
+    if(managed.length<2||!confirm('Delete '+p.name+' and its layout from this draft?'))return;
+    const i=managed.indexOf(p);managed.splice(i,1);
+    const next=managed[Math.min(i,managed.length-1)];managedId=next.id;if(p.default)next.default=true;renderManager();
+  };
+  $('profiles-dialog').addEventListener('cancel',e=>{if(managerBusy)e.preventDefault();});
+  $('profiles-cancel').onclick=()=>$('profiles-dialog').close();
+  $('profiles-save').onclick=async()=>{
+    const invalid=managed.find(p=>!p.name.trim());
+    if(invalid){managedId=invalid.id;renderManager();$('profiles-message').textContent='Enter a profile name.';$('managed-name').focus();return;}
+    const ids=new Set(managed.map(p=>p.id));
+    const serials=new Set(managed.flatMap(p=>p.module.map(m=>m.serialNo)));
+    const retain=(obj,keys)=>Object.fromEntries(Object.entries(obj||{}).filter(([key])=>keys.has(key)));
+    const base=draft.restored_validation_profiles||draft.base_profiles;
+    lockManager(true);
+    try{
+      await save(managed,{removed_profile_ids:base.filter(p=>!ids.has(p.id)).map(p=>p.id),
+        compact_profiles:retain(draft.compact_profiles,ids),vivo_screens:retain(draft.vivo_screens,serials)});
+      history=[];selectEditorProfile(draft.profiles.findIndex(p=>p.id===managedId));$('profiles-dialog').close();
+      message('Profiles saved in your draft. Deploy to apply them to Core.');
+    }catch(error){$('profiles-message').textContent=error.message;}
+    finally{lockManager(false);}
+  };
   $('nav-editor').onclick=openEditor;$('nav-overview').onclick=overview;
   for(const m of ['layout','actions','pc'])$('mode-'+m).onclick=()=>showMode(m);
   $('library-search').oninput=renderLibrary;
@@ -1410,7 +1487,7 @@
   $('draft-restore').onclick=()=>{if(!confirm('Replace this draft with the saved pre-deploy settings? Core changes only when you deploy.'))return;operation(async()=>{const data=await (await api('/api/editor/restore-draft',{method:'POST',body:JSON.stringify({device_id:draft.device_id,revision:draft.revision})})).json();coreConflictHash=null;draft=data.draft;snapshot=data.snapshot;dirty=false;history=[];render();renderEditor();message('Pre-deploy settings loaded as a draft. Review, then deploy to restore Core.');});};
   $('draft-export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='ultrabar-studio-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
-  window.studioEditor={async deployFromStore(device){
+  window.studioEditor={profileBadge,async deployFromStore(device){
     if(!snapshot)throw new Error('Connect Core first, then choose Review & deploy on the package card. The update stays in your library.');
     if(device&&snapshot.device_id!==device)throw new Error('The selected Core changed. Review the connected device before deploying this update.');
     if(working||busy||actionSaving)throw new Error('Wait for the current operation to finish, then deploy the update.');
@@ -1423,7 +1500,7 @@
     if(!dirty)return;
     working=true;busy=true;controls();updateControls();
     try{await save();}finally{working=false;busy=false;controls();updateControls();}
-  },snapshotChanged(){ $('nav-editor').disabled=!snapshot;if(draft&&draft.device_id!==snapshot?.device_id){editorGeneration++;draft=null;dirty=false;apps=[];pcActions=[];overview();}if(snapshot)api('/api/pc/connect',{method:'POST',body:'{}'}).catch(error=>message(error.message,true));},hasUnsaved(){return dirty;}};
+  },snapshotChanged(){ $('nav-editor').disabled=!snapshot;$('nav-profiles').disabled=!snapshot;if(draft&&draft.device_id!==snapshot?.device_id)$('profiles-dialog').close();if(draft&&draft.device_id!==snapshot?.device_id){editorGeneration++;draft=null;dirty=false;apps=[];pcActions=[];overview();}if(snapshot)api('/api/pc/connect',{method:'POST',body:'{}'}).catch(error=>message(error.message,true));},hasUnsaved(){return dirty;}};
   setInterval(()=>{
     if(!snapshot||document.hidden||$('editor-content').hidden||working)return;
     if(mode==='pc')refreshPc();

@@ -65,8 +65,9 @@ async function requestCoreApproval(){
 $('connection-pair').onclick=requestCoreApproval;
 function render() {
   renderHardware();
+  selectedProfile=Math.max(0,Math.min(selectedProfile,snapshot.profiles.length-1));
   $('profiles').replaceChildren();
-  snapshot.profiles.forEach((p,i)=>{const button=el('button','profile-button'+(i===selectedProfile?' selected':''),p.name||p.id||'Unnamed profile');button.onclick=()=>{selectedProfile=i;render();};$('profiles').append(button);});
+  snapshot.profiles.forEach((p,i)=>{const button=el('button','profile-button'+(i===selectedProfile?' selected':''),p.name||p.id||'Unnamed profile');if(window.studioEditor)button.prepend(window.studioEditor.profileBadge(p));button.onclick=()=>{selectedProfile=i;render();};$('profiles').append(button);});
   const p=snapshot.profiles[selectedProfile];
   $('profile-name').textContent=p?.name||'No profiles';$('profile-meta').textContent=p?(p.default?'Default profile':'Saved profile')+' · '+snapshot.model:'There are no saved profiles on this device.';
   const modules=p?.module||[],widgets=p?.homeData||[];

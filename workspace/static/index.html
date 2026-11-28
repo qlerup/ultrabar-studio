@@ -14,6 +14,7 @@
     <button id="nav-editor" aria-pressed="false" class="profile-button" type="button" disabled>Design &amp; actions</button>
     <button id="nav-store" class="profile-button" type="button" aria-pressed="false">App &amp; Plugin Store</button>
     <button id="settings-open" class="profile-button" type="button" aria-haspopup="dialog">Settings</button>
+    <button id="nav-profiles" class="profile-button" type="button" aria-haspopup="dialog" disabled>Profiles</button>
     <div class="section-label profile-label">DEVICE PROFILES</div>
     <div id="profiles"><p class="muted sidebar-note">Connect to load profiles.</p></div>
     <div class="sidebar-bottom"><span class="version">WINDOWS APP / __APP_VERSION__</span><p>Made for your desk.<br>Designed around you.</p><p class="tray-hint">Close keeps Studio running.<br>Use the tray icon to reopen or exit.</p></div>
@@ -147,6 +148,21 @@
     <div class="guide-footer"><span class="muted">Ready? Search for your CoreBAR.</span><button id="guide-find-devices" type="button" class="primary">Find devices →</button></div>
   </dialog>
 
+  <dialog id="profiles-dialog" class="core-slot-dialog" aria-labelledby="profiles-heading">
+    <h3 id="profiles-heading">Profiles</h3>
+    <div class="profiles-workspace">
+      <div><div id="managed-profiles" role="group" aria-label="Device profiles"></div><button id="profile-add" type="button">Add profile</button></div>
+      <fieldset id="profile-details"><legend>Profile details</legend>
+        <label class="property-field">Profile name<input id="managed-name" maxlength="100"></label>
+        <label class="property-field">Profile icon<input id="managed-icon" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <button id="profile-clear-icon" type="button">Remove icon</button>
+        <label class="property-field"><span><input id="managed-default" type="checkbox"> Default profile</span></label>
+        <button id="profile-delete" type="button" class="danger-quiet">Delete profile</button>
+      </fieldset>
+    </div>
+    <p id="profiles-message" role="status"></p>
+    <div class="editor-buttons"><button id="profiles-cancel" type="button">Cancel</button><button id="profiles-save" type="button" class="primary">Save to draft</button></div>
+  </dialog>
   <dialog id="new-profile-dialog" class="core-slot-dialog" aria-labelledby="new-profile-title">
     <h3 id="new-profile-title">New profile</h3>
     <form id="new-profile-form">

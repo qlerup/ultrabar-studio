@@ -98,6 +98,32 @@ class ActionWizardTests(unittest.TestCase):
             expect(selected).to_have_count(1)
             expect(detail).to_contain_text('Connected via ADB')
 
+    def test_sidebar_profile_manager(self):
+        from test_widget_images import png
+        with sync_playwright() as pw, self.workspace(pw) as (page,host,*_):
+            page.locator('#nav-profiles').click()
+            page.locator('#profile-add').click()
+            page.locator('#managed-name').fill('Gaming')
+            page.locator('#managed-icon').set_input_files(dict(name='gaming.png',mimeType='image/png',buffer=png()))
+            expect(page.locator('#managed-profiles img')).to_have_count(1)
+            page.locator('#managed-default').check()
+            page.locator('#managed-profiles button').first.click()
+            page.once('dialog',lambda dialog:dialog.accept())
+            page.locator('#profile-delete').click()
+            page.locator('#profiles-save').click()
+            expect(page.locator('#profiles-dialog')).not_to_be_visible()
+            path='http://'+host+'/api/editor'
+            headers={'X-Studio-Token':server.SESSION_TOKEN}
+            saved=page.request.get(path,headers=headers).json()['draft']
+            self.assertEqual([p['name'] for p in saved['profiles']], ['Second','Gaming'])
+            self.assertTrue(saved['profiles'][1]['default'])
+            self.assertTrue(saved['profiles'][1]['icon'].endswith('.png'))
+            self.assertEqual(saved['base_profiles'][0]['name'],'Home')
+            page.locator('#nav-profiles').click()
+            page.locator('#managed-name').fill('Cancelled')
+            page.locator('#profiles-cancel').click()
+            self.assertEqual(page.request.get(path,headers=headers).json()['draft']['profiles'], saved['profiles'])
+
     def test_profile_menu_creates_and_saves_a_profile(self):
         with sync_playwright() as pw, self.workspace(pw) as (page, host, *_):
             select = page.get_by_label('Profile', exact=True)

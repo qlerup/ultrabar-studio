@@ -91,10 +91,14 @@ try {
     except (OSError,subprocess.TimeoutExpired,ValueError):return None
 
 
+def picture_hashes(profiles):
+    return {key for profile in profiles for item in [profile, *profile['homeData']]
+            if (key := picture_hash(item.get('icon')))}
+
+
 def deploy_pictures(server,profiles,target,only=None):
     from editor import EditError
-    digests={picture_hash(w.get('icon')) for p in profiles for w in p['homeData']}
-    digests.discard(None)
+    digests=picture_hashes(profiles)
     if only is not None:digests.intersection_update(only)
     if not digests:return
     server.adb('-s',target,'shell','mkdir -p '+CORE_PREFIX.rstrip('/'))

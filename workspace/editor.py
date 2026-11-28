@@ -284,6 +284,12 @@ def validate(profiles, base, restored_removals=()):
         original = originals.get(p['id'], {})
         if not isinstance(p.get('name'), str) or not 1 <= len(p['name'].strip()) <= 100:
             raise EditError('Give each profile a name of 1–100 characters.')
+        if p.get('icon') != original.get('icon') and p.get('icon') not in ('', None):
+            try:
+                if not widget_images.picture_hash(p['icon']):
+                    raise ValueError('Choose an uploaded profile picture.')
+            except ValueError as exc:
+                raise EditError(str(exc)) from exc
         widgets, modules = p.get('homeData'), p.get('module')
         if not isinstance(widgets, list) or len(widgets) > 128 or not isinstance(modules, list) or len(modules) > 128:
             raise EditError('Invalid widget or module list (maximum 128 each).')
@@ -439,7 +445,7 @@ def deploy_inputs(server, draft, package_plan):
     widgets = {key: value for key, value in package_plan.items() if key in widget_packages}
     return dict(version=VERSION, native=bool(native), widgets=widgets, profiles=digest(profiles), apps=apps, packages=package_plan,
                 settings=draft.get('app_settings', {}), compact=draft['compact_profiles'],
-                pictures=sorted({v for card in cards if (v := widget_images.picture_hash(card.get('icon')))}),
+                pictures=sorted(widget_images.picture_hashes(profiles)),
                 vivo=artwork_inputs(profiles, draft.get('vivo_screens', {})))
 
 
@@ -543,8 +549,14 @@ def register_editor(server):
             if body.get('device_id') != snapshot['device_id'] or body.get('revision') != draft['revision']:
                 return jsonify(error='The device or draft changed. Reopen the editor before saving.'), 409
             profiles = body.get('profiles')
-            validate(profiles, draft.get('restored_validation_profiles', draft['base_profiles']),
-                     draft.get('restored_profile_removals', ()))
+            base = draft.get('restored_validation_profiles', draft['base_profiles'])
+            removals = body.get('removed_profile_ids', [])
+            if (not isinstance(removals, list) or len(removals) > 64
+                    or any(not isinstance(key, str) or key not in {p['id'] for p in base} for key in removals)):
+                raise EditError('Invalid profile deletion.')
+            permitted = set(draft.get('restored_profile_removals', ())) | set(removals)
+            validate(profiles, base, permitted)
+            draft['restored_profile_removals'] = sorted(permitted - {p['id'] for p in profiles})
             compact_profiles = validate_compact_profiles(body.get('compact_profiles', draft['compact_profiles']), profiles, server.store.records())
             candidate=dict(profiles=profiles,background_apps=body.get('background_apps',draft.get('background_apps',[])),app_settings=body.get('app_settings',draft.get('app_settings',{})))
             validate_background(candidate['background_apps'])

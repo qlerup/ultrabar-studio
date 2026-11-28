@@ -104,6 +104,22 @@ class EditorTests(unittest.TestCase):
             send.assert_called_once()
             home.assert_called_once()
 
+    def test_profile_deletion_survives_save_and_deploy(self):
+        previous = self.draft['profiles'][0]
+        replacement = dict(previous, id='studio_profile_'+'c'*32, name='New default')
+        rows = [replacement]
+        self.assertEqual(self.save(rows).status_code, 400)
+        result = self.post('/api/editor/draft', dict(device_id='core1', revision=self.draft['revision'],
+                                                    profiles=rows, removed_profile_ids=[previous['id']]))
+        self.assertEqual(result.status_code, 200, result.json)
+        self.draft = result.json['draft']
+        self.draft = self.save(rows).json['draft']
+        with patch.object(server, 'read_snapshot', return_value=self.snapshot), patch.object(editor.bridge, 'request') as send, patch.object(server, 'adb', return_value='boot1'), patch.object(server, 'parse_profiles', return_value={'profiles': rows}):
+            result = self.post('/api/editor/deploy')
+        self.assertEqual(result.status_code, 200, result.json)
+        self.assertEqual(send.call_args.args[4], editor.to_wire(rows))
+        self.assertEqual(result.json['snapshot']['profiles'], rows)
+
     def test_create_profile_save_deploy_and_restore(self):
         original = profiles()
         created = dict(id='studio_profile_'+'a'*32, name='Work', default=False,

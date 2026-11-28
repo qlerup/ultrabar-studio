@@ -249,3 +249,13 @@ body.editing #connection-dialog #discovery-results{display:grid!important}
 .action-board-main .action-step{margin-top:14px}
 .action-drop-hint{border:1px dashed var(--line);padding:22px 12px;text-align:center;color:var(--muted);font-size:13px}
 @media(max-width:750px){#action-board{grid-template-columns:minmax(0,1fr)}.action-palette{max-height:260px}}
+
+#profiles-dialog{width:min(660px,calc(100vw - 32px));max-height:85vh;overflow:auto}
+.profiles-workspace{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,1.4fr);gap:18px}
+#managed-profiles{display:grid;gap:6px;max-height:44vh;overflow:auto;margin:0 0 12px}
+#managed-profiles button,#profiles .profile-button{display:flex;align-items:center;gap:9px;text-align:left}
+#managed-profiles button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--mint)}
+.profile-caption{flex:1;overflow-wrap:anywhere}.profile-badge{position:relative;display:inline-grid;place-items:center;width:24px;height:24px;flex:none;background:var(--accent-soft);color:var(--mint);overflow:hidden;border-radius:4px}
+.profile-badge img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#profile-details{min-width:0;border:1px solid var(--line);padding:12px}#managed-default{width:auto}
+@media(max-width:580px){.profiles-workspace{grid-template-columns:1fr}#managed-profiles{max-height:22vh}}

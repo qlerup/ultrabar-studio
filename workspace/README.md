@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.50 Windows
+# UltraBar Studio — 0.52.51 Windows
+
+## 0.52.51 update
+
+Manage profile names, icons and the default profile from Profiles in the sidebar. Add or delete profiles in the draft, then deploy to Core.
 
 ## 0.52.50 update
 
