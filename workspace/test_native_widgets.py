@@ -9,6 +9,15 @@ def card(key,drive):
 
 
 class NativeWidgetTests(unittest.TestCase):
+    def test_bambu_card_uses_its_display_name(self):
+        from widget_scene import readings
+        for fresh in (True, False):
+            printer = dict(name='Megamind', fresh=fresh)
+            for title in ('Hej', ''):
+                with self.subTest(fresh=fresh, title=title):
+                    values = readings({'kind': 'bambu'}, {}, printer, title, 0, False)
+                    self.assertEqual(values['title'], title)
+
     def test_partial_runtime_is_replaced_only_after_verification(self):
         from unittest.mock import Mock
         from native_widgets import install_runtime, RUNTIME, RUNTIME_SHA

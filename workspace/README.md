@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.47 Windows
+# UltraBar Studio — 0.52.48 Windows
+
+## 0.52.48 update
+
+Bambu cards use the display name set in the layout editor, including when a named printer is connected.
 
 ## 0.52.47 update
 

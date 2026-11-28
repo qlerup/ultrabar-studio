@@ -57,7 +57,7 @@ def readings(spec,metrics,printer,title,now,small):
                     temperature=str(round(p['nozzle_temper']))+'°C' if isinstance(p.get('nozzle_temper'),(float,int)) else '—',
                     layers=str(p.get('layer_num','—'))+' / '+str(p.get('total_layer_num','—')),none='')
         out.update(values)
-        out.update(title=p.get('name') or title,status=status,live='Live' if live else '',progress=p.get('mc_percent',0) if live else 0,
+        out.update(status=status,live='Live' if live else '',progress=p.get('mc_percent',0) if live else 0,
                    primary=values.get(spec.get('primary','progress'),'—') if live else '—',secondary=values.get(spec.get('secondary','remaining'),'') if live else '')
     elif kind=='disk':
         selected=spec.get('drive','all')
