@@ -101,6 +101,7 @@ Java.perform(function () {
     }, 1000);
     setInterval(function () {
         Java.perform(function () {
+            for (const event of JSON.parse(String(Card.drainHomeActions()))) send({haAction: event});
             for (const event of JSON.parse(String(Bambu.drainActions()))) send({bambuAction: event});
         });
     }, 250);

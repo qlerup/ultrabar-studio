@@ -707,6 +707,11 @@
   }
   function renderNativePreview(w,card){
     const spec=nativeSpec(w);card.classList.add('native-preview');card.style.backgroundColor=w.bgColor||'#192325';card.style.color=spec.textColor||'#eef6f2';card.style.setProperty('--widget-accent',spec.accent);
+    if(spec.kind==='homeassistant'){
+      const row=haCatalog?.entities?.find(r=>r.entity_id===spec.entityId && spec.haConnection===haCatalog.connection);
+      card.replaceChildren(el('strong','native-title',row?.name||w.name),el('span','native-value',row?[row.state,row.unit_of_measurement].filter(Boolean).join(' '):'—'));
+      return;
+    }
     const installed=studioBinding(spec);
     if(installed?.descriptor.layout){
       window.widgetScene.preview(card,w.name,{...spec,background:w.bgColor},isSmall(w)?'small':'large',api,installed.version);
@@ -976,6 +981,42 @@
   dropzone($('core-canvas'),data=>{if(data.kind==='widget-new')addWidget(data.widget);if(data.kind==='widget-move')moveWidget(data.index,current().homeData.length);});
   function field(label,value,onchange,type='text'){const wrap=el('label','property-field',label),input=el('input');input.type=type;input.value=value;input.onchange=()=>onchange(input.value);wrap.append(input);return wrap;}
   function button(text,fn,cls=''){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b;}
+  let haCatalog = null;
+  function haSettings(panel, spec){
+    const box=el('section','property-field'), status=el('p','muted');
+    panel.append(box);
+    function draw(){
+      box.replaceChildren();
+      const url=el('input'), tokenInput=el('input');
+      url.type='url'; url.placeholder='http://homeassistant.local:8123'; url.value=haCatalog?.url||'';
+      tokenInput.type='password'; tokenInput.autocomplete='new-password';
+      function label(text,input){const tag=el('label','property-field',text);tag.append(input);box.append(tag);}
+      label('Home Assistant URL',url); label('Access token',tokenInput);
+      box.append(button('Connect',async()=>{await load({method:'POST',body:JSON.stringify({url:url.value,token:tokenInput.value})});}),
+                 button('Refresh entities',()=>load()),status);
+      const rows=haCatalog?.entities||[];
+      function select(text,options,value,apply){
+        const input=el('select');input.add(new Option('Choose…',''));
+        for(const [id,name] of options)input.add(new Option(name,id));
+        input.value=value||'';input.onchange=()=>change(()=>apply(input.value));label(text,input);
+      }
+      select('Entity type',[...new Set(rows.map(r=>r.domain))].sort().map(d=>[d,d]),spec.haDomain,d=>{
+        spec.haDomain=d;delete spec.entityId;delete spec.haConnection;
+      });
+      select('Entity',rows.filter(r=>r.domain===spec.haDomain).map(r=>[r.entity_id,r.name+' · '+r.entity_id]),spec.entityId,id=>{
+        spec.entityId=id;spec.haConnection=haCatalog.connection;
+      });
+      if(spec.entityId&&!rows.some(r=>r.entity_id===spec.entityId))status.textContent='Selected entity is unavailable.';
+    }
+    async function load(options){
+      status.textContent='Connecting…';
+      try {const data=await(await api('/api/home-assistant/catalog',options)).json();
+        haCatalog=data;if(!box.isConnected)return;status.textContent=data.connection?'Connected':'Enter your Home Assistant connection.';
+        draw();renderCanvas();
+      } catch(error){status.textContent=error.message;}
+    }
+    draw();if(!haCatalog)load();
+  }
   function renderProperties(){
     if(backgroundIndex!==-1){renderBackgroundProperties($('widget-properties'));return;}
     const panel=$('widget-properties');panel.replaceChildren(el('h3','','Widget settings'));const w=current().homeData[widgetIndex];if(!w){panel.append(el('p','muted','Select a card to edit it.'));return;}
@@ -986,12 +1027,13 @@
     if(spec){
       if(!packagePanel)panel.append(field('Text color',spec.textColor||'#eef6f2',v=>change(()=>spec.textColor=v),'color'),field('Accent color',spec.accent,v=>change(()=>spec.accent=v),'color'));
       if(spec.packageId)panel.append(el('p','muted','Store package: '+spec.packageId+' / '+spec.packageVersion));
+      if(spec.kind==='homeassistant')haSettings(panel,spec);
       renderPackageSettings(panel,spec,w);
       if(spec.kind==='bambu'||studioBinding(spec)?.descriptor.layout?.expanded){
         const unfold=button('Preview unfolded widget',()=>showBambuUnfolded(w));
         unfold.setAttribute('aria-haspopup','dialog');panel.append(unfold);
       }
-      panel.append(el('p','muted',spec.kind==='bambu'?'The preview shows live readings when the selected printer is connected. Save and Deploy to apply this widget to Core.':'Preview shows sample data. Save and Deploy to show this widget on Core. Keep Studio running for live PC data.'));
+      panel.append(el('p','muted',spec.kind==='homeassistant'?'Keep Studio connected to read and control this entity on Core.':spec.kind==='bambu'?'The preview shows live readings when the selected printer is connected. Save and Deploy to apply this widget to Core.':'Preview shows sample data. Save and Deploy to show this widget on Core. Keep Studio running for live PC data.'));
     }else panel.append(field('Icon size (%)',w.iconScale??100,v=>{const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=200)change(()=>w.iconScale=n);else message('Icon size must be 0-200.',true);},'number'));
     if(shortcut)renderPcWidgetSettings(w,panel);
     if(w.type==='APPS')renderAppSettings(w.id,panel);

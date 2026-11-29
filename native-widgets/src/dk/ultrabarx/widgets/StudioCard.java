@@ -36,6 +36,9 @@ public final class StudioCard extends View {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static boolean started = false;
     private final Paint paint = new Paint(3);
+    private final HomeTile home = new HomeTile();
+    private boolean homeActive;
+    public static String drainHomeActions(){return HomeTile.drain();}
     private final SplitFlap splitFlap = new SplitFlap();
     private String widgetId, title;
     private JSONObject bambuSpec;
@@ -162,7 +165,9 @@ public final class StudioCard extends View {
         JSONObject frames=spec==null?null:spec.optJSONObject("_scene");
         bambuSpec=spec!=null&&("bambu".equals(spec.optString("kind")) || frames!=null && frames.has("expanded"))?spec:null;
         if(bambuSpec!=null)try{bambuSpec.put("_widgetId",widgetId);}catch(Exception ignored){}
-        setClickable(bambuSpec != null);
+        homeActive=spec!=null && "homeassistant".equals(spec.optString("kind"));
+        setClickable(bambuSpec != null || homeActive);
+        if(homeActive){home.draw(c,this,widgetId,spec,received>0 && SystemClock.elapsedRealtime()-received<10000);return;}
         boolean small = getHeight() < 160;
         if (getParent() instanceof View) {
             View parent = (View) getParent();
@@ -244,6 +249,7 @@ public final class StudioCard extends View {
         c.restore();
     }
     @Override public boolean onTouchEvent(MotionEvent event){
+        if(homeActive)return home.touch(this,event);
         if(bambuSpec==null)return super.onTouchEvent(event);
         if(event.getAction()==MotionEvent.ACTION_UP){performClick();return true;}return true;
     }

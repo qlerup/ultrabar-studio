@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.53 Windows
+# UltraBar Studio — 0.52.54 Windows
+
+## 0.52.54 — Home Assistant widgets
+
+Install the Home Assistant widget from the Store. Connect Studio to the UltraBar API with the Home Assistant URL and a user token, choose an entity type and entity per card, then Save and Deploy. Keep Studio connected for live state and touch controls. Credentials are protected with Windows DPAPI.
 
 ## 0.52.53 update
 

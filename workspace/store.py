@@ -210,7 +210,7 @@ def widget_package(raw):
         base={k:v for k,v in w.items() if k in ('name','kind','background','textColor','accent')}
         if w.get('kind')=='scene' and (not isinstance(w.get('studio'),dict) or 'layout' not in w['studio']):
             raise StoreError('A scene widget requires its own layout.')
-        if w.get('kind') in ('bambu','scene'):
+        if w.get('kind') in ('bambu','scene','homeassistant'):
             if not isinstance(w.get('name'),str) or not 1<=len(w['name'])<=100:raise StoreError('Invalid printer widget name.')
             for color in ('background','textColor','accent'):
                 if color in w and not re.fullmatch(r'#[a-fA-F0-9]{6}',str(w[color])):raise StoreError('Invalid widget color.')
@@ -235,6 +235,8 @@ def widget_package(raw):
 
 
 def require_widget_version(widgets,manifest):
+    if any(w.get('kind')=='homeassistant' for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,54):
+        raise StoreError('Home Assistant requires Studio 0.52.54+.')
     if any(preset.get('images') for w in widgets for preset in w.get('studio', {}).get('presentation', {}).get('presets', [])) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,24):
         raise StoreError('Package image presets require Studio 0.52.24+.')
     if studio_contract.requires_notification_runtime(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0, 52, 35):

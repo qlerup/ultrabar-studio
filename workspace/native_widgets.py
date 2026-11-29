@@ -123,11 +123,18 @@ def specifications(profiles):
             spec = payload.get('params')
             if widget.get('type') != 'PC_CONTROL' or not re.fullmatch(r'studio_native_[a-f0-9]{32}', key):
                 raise EditError('Invalid native widget ID or type.')
-            if not isinstance(spec, dict) or spec.get('kind') not in ('cpu', 'memory', 'gpu', 'disk', 'clock', 'bambu','scene'):
+            if not isinstance(spec, dict) or spec.get('kind') not in ('cpu', 'memory', 'gpu', 'disk', 'clock', 'bambu','scene','homeassistant'):
                 raise EditError('Choose a supported Studio widget.')
             from bambu_contract import validate as validate_bambu
             try:validate_bambu(spec)
             except ValueError as exc:raise EditError(str(exc)) from exc
+            if spec['kind'] == 'homeassistant':
+                for field, pattern in [('entityId', r'[a-z0-9_]+\.[a-z0-9_]+'), ('haDomain', r'[a-z0-9_]+'), ('haConnection', r'[a-f0-9]{32}')]:
+                    value = spec.get(field, '')
+                    if not isinstance(value, str) or (value and not re.fullmatch(pattern, value)):
+                        raise EditError('Invalid Home Assistant widget selection.')
+                if spec.get('entityId') and spec['entityId'].partition('.')[0] != spec.get('haDomain'):
+                    raise EditError('The selected entity must match its domain.')
             if 'kindOptions' in spec:
                 options=spec['kindOptions']
                 if not isinstance(options,list) or not 2<=len(options)<=3 or any(k not in ('cpu','memory','gpu') for k in options) or len(set(options))!=len(options) or spec['kind'] not in options:
@@ -348,6 +355,14 @@ class NativeWidgets:
                                 self.ready.set()
                             elif msg.get('type') == 'send' and isinstance(msg.get('payload'), dict) and 'bambuAction' in msg['payload']:
                                 self.printer_action(msg['payload']['bambuAction'])
+                            elif msg.get('type') == 'send' and 'haAction' in msg.get('payload', {}):
+                                event = msg['payload']['haAction']
+                                spec = self.specs.get(event.get('widgetId'), {})
+                                if spec.get('kind') == 'homeassistant' and abs(time.time()*1000-event.get('createdAt',0)) < 5000:
+                                    try:
+                                        self.server.ha_bridge.command(spec, event)
+                                    except EditError as exc:
+                                        self.last_error = str(exc)
                             elif msg.get('type') == 'error' or msg.get('payload', {}).get('error'):
                                 self.last_error = str(msg)
                                 self.status = 'Native widget rendering error'
@@ -375,6 +390,7 @@ class NativeWidgets:
                                 if not self.stop.is_set():
                                     call_runtime('play_print_alert', pcm)
                     widgets = widget_presentation.apply(specs, presentations, {'bambu-lan': printers})
+                    self.server.ha_bridge.attach(widgets)
                     models = {printer.get('model') for printer in printers.values()}
                     images = {model: image for model in models if (image := thumbnail(model))}
                     metrics = self.server.companion.metrics.sample()

@@ -451,6 +451,8 @@ import app_settings
 app_settings.register(sys.modules[__name__])
 import bambu
 bambu.register(sys.modules[__name__])
+import ha_bridge
+ha_bridge.register(sys.modules[__name__])
 import studio_integrations
 studio_integrations.register(sys.modules[__name__])
 
