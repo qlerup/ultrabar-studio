@@ -56,6 +56,25 @@ window.widgetScene=(()=>{
     active.set(card,frame);
     const canvas=document.createElement('canvas');canvas.width=frame.width;canvas.height=frame.height;canvas.className='package-scene';
     card.replaceChildren(canvas);
+    if(frame.controls?.some(region=>region.feedback==='pulse')){
+      canvas.onpointerdown=event=>{
+        if(!event.isPrimary||event.button!==0)return;
+        const bounds=canvas.getBoundingClientRect(), sx=bounds.width/frame.width, sy=bounds.height/frame.height;
+        const px=(event.clientX-bounds.left)/sx, py=(event.clientY-bounds.top)/sy;
+        const region=[...frame.controls].reverse().find(({box:[x,y,w,h]})=>px>=x&&px<x+w&&py>=y&&py<y+h);
+        if(region?.feedback!=='pulse')return;
+        const [x,y,w,h]=region.box, diameter=Math.min(w*sx,h*sy);
+        const dot=document.createElement('span');
+        Object.assign(dot.style,{position:'fixed',pointerEvents:'none',borderRadius:'50%',background:'white',
+          left:(bounds.left+(x+w/2)*sx-diameter/2)+'px',top:(bounds.top+(y+h/2)*sy-diameter/2)+'px',
+          width:diameter+'px',height:diameter+'px',zIndex:'10'});
+        document.body.append(dot);
+        const motion=dot.animate([{transform:'scale(.48)',opacity:.38},{transform:'scale(.98)',opacity:0}],260);
+        const cancel=()=>motion.cancel();
+        canvas.addEventListener('pointercancel',cancel,{once:true});
+        motion.onfinish=motion.oncancel=()=>{dot.remove();canvas.removeEventListener('pointercancel',cancel);};
+      };
+    }
     function tick(){
       if(!canvas.isConnected)return;
       const now=Date.now(),moving=draw(canvas,frame,now);

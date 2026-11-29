@@ -29,6 +29,13 @@ def _text(value, name, limit=100):
         raise ValueError('studio: invalid '+name+'.')
 
 
+
+def requires_press_feedback(widgets):
+    def uses_pulse(nodes):
+        return any(node.get('feedback') == 'pulse' or uses_pulse(node.get('children', [])) for node in nodes)
+    return any(uses_pulse(layout.get('elements', []) if isinstance(layout, dict) else layout)
+               for widget in widgets for layout in widget.get('studio', {}).get('layout', {}).values())
+
 def requires_notification_runtime(widgets):
     for widget in widgets:
         panel = widget.get('studio', {})

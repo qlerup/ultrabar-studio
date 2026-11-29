@@ -15,6 +15,24 @@ final class HomeTile {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private JSONObject entity;
     private String widget;
+    private long pulseStart;
+    private JSONArray pulseBox;
+    private final Paint pulsePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    void drawFeedback(View view, Canvas canvas){
+        if(pulseBox==null || packageFrame==null)return;
+        float progress=(android.os.SystemClock.uptimeMillis()-pulseStart)/260f;
+        if(progress>=1){pulseBox=null;return;}
+        float sx=(float)view.getWidth()/packageFrame.optInt("width");
+        float sy=(float)view.getHeight()/packageFrame.optInt("height");
+        float cx=(pulseBox.optInt(0)+pulseBox.optInt(2)/2f)*sx;
+        float cy=(pulseBox.optInt(1)+pulseBox.optInt(3)/2f)*sy;
+        float radius=Math.min(pulseBox.optInt(2)*sx,pulseBox.optInt(3)*sy)*.5f;
+        pulsePaint.setColor(Color.WHITE);
+        pulsePaint.setAlpha(Math.round(96*(1-progress)));
+        canvas.drawCircle(cx,cy,radius*(.48f+.50f*progress),pulsePaint);
+        view.postInvalidateOnAnimation();
+    }
     private float down, position;
     private boolean dragging, armed;
     private int accent, foreground;
@@ -134,7 +152,7 @@ final class HomeTile {
     private JSONObject packageFrame, held;
     void bindFrame(String id, JSONObject spec, JSONObject frame, boolean fresh){
         JSONObject next=fresh?spec.optJSONObject("haState"):null;
-        if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id")))held=null;
+        if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id"))){held=null;pulseBox=null;}
         entity=next;widget=id;packageFrame=frame;
     }
     private static float clamp(float value){return Math.max(0,Math.min(1,value));}
@@ -150,6 +168,10 @@ final class HomeTile {
                 JSONObject region=regions.optJSONObject(i);JSONArray b=region.optJSONArray("box");
                 if(x>=b.optInt(0)&&y>=b.optInt(1)&&x<b.optInt(0)+b.optInt(2)&&y<b.optInt(1)+b.optInt(3)){
                     held=region;down=y;
+                    if("pulse".equals(region.optString("feedback"))){
+                        pulseBox=b;pulseStart=android.os.SystemClock.uptimeMillis();
+                        view.postInvalidateOnAnimation();
+                    }
                     String a=region.optString("action");
                     if("cover".equals(a)||"brightness".equals(a)||"hue".equals(a)||"temperature".equals(a))
                         view.getParent().requestDisallowInterceptTouchEvent(true);
@@ -159,7 +181,7 @@ final class HomeTile {
             return false;
         }
         if(held==null)return false;
-        if(type==MotionEvent.ACTION_CANCEL){held=null;return true;}
+        if(type==MotionEvent.ACTION_CANCEL){held=null;pulseBox=null;view.invalidate();return true;}
         if(type!=MotionEvent.ACTION_UP)return true;
         JSONObject region=held;held=null;
         JSONArray b=region.optJSONArray("box");

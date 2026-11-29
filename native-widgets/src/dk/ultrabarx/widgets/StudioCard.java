@@ -184,7 +184,10 @@ public final class StudioCard extends View {
             boolean stale = received == 0 || SystemClock.elapsedRealtime()-received >= 10000;
             String frame = stale && scene.has(size+"Offline") ? size+"Offline" : size;
             if(homeActive)home.bindFrame(widgetId,spec,scene.optJSONObject(frame),!stale);
-            if (PackageScene.draw(this, c, scene.optJSONObject(frame), state.optJSONObject("sceneImages"))) return;
+            if (PackageScene.draw(this, c, scene.optJSONObject(frame), state.optJSONObject("sceneImages"))) {
+                if(homeActive)home.drawFeedback(this,c);
+                return;
+            }
         }
         JSONObject presentation = spec == null ? null : spec.optJSONObject("_presentation");
         JSONObject face = presentation == null ? null : presentation.optJSONObject("splitFlap");

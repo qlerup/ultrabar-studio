@@ -13,6 +13,24 @@ from store import StoreError, require_widget_version, widget_package
 
 
 class StudioContractTests(unittest.TestCase):
+    def test_press_feedback_is_opt_in_and_versioned(self):
+        from package_panel import paint
+        node = dict(op='control', action='power', box=[100,200,300,400])
+        layout = {size: {'elements': [node]} for size in ('small','large')}
+        widget = dict(id='entity',name='Lamp',kind='homeassistant',studio=dict(api=2,layout=layout))
+        def frame():
+            return paint([node], dict(settings={}), 100, 100, '#000000')['controls'][0]
+        self.assertNotIn('feedback', frame())
+        node['feedback'] = 'pulse'
+        validate(widget['studio'], 'homeassistant')
+        self.assertEqual(frame(), dict(action='power', box=[10,20,30,40], feedback='pulse'))
+        with self.assertRaisesRegex(StoreError, '0.52.60'):
+            require_widget_version([widget], dict(compatibility=dict(minStudioVersion='0.52.59')))
+        require_widget_version([widget], dict(compatibility=dict(minStudioVersion='0.52.60')))
+        node['feedback'] = 'unexpected'
+        with self.assertRaises(ValueError):
+            validate(widget['studio'], 'homeassistant')
+
     def test_package_sound_changes_without_host_upgrade(self):
         from native_widgets import alert_pcm
         panel=dict(api=2,layout={s:{'elements':[dict(op='rect',box=[0,0,1000,1000],color='#123456')]} for s in ('small','large')},

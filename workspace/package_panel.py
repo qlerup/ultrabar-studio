@@ -63,7 +63,10 @@ def paint(nodes, data, width, height, background):
             radius=n.get('radius',0)
             bounds=(x,y,x+w-1,y+h-1)
             if op=='control':
-                controls.append(dict(action=n['action'],box=[x,y,w,h]))
+                region = dict(action=n['action'],box=[x,y,w,h])
+                if 'feedback' in n:
+                    region['feedback'] = n['feedback']
+                controls.append(region)
             elif op=='rect':
                 if radius:
                     image.paste(ink, (x, y, x + w, y + h), rounded_mask(w, h, radius))

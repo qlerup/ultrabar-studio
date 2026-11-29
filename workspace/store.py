@@ -235,6 +235,8 @@ def widget_package(raw):
 
 
 def require_widget_version(widgets,manifest):
+    if studio_contract.requires_press_feedback(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,60):
+        raise StoreError('Widget press feedback requires Studio 0.52.60+.')
     if any(w.get('kind')=='homeassistant' and 'layout' in w.get('studio',{}) for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,57):
         raise StoreError('Home Assistant package layouts require Studio 0.52.57+.')
     if any(w.get('kind')=='homeassistant' for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,54):

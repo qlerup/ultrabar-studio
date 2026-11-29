@@ -59,8 +59,10 @@ def validate_panel(items):
             op = node['op']
             allowed = {'op','box','when','equals','unless','oneOf','color','radius'}
             allowed.update({'text':{'text','size','bold','align','lookup','fallback','suffix'},
-                            'control':{'action'},'rect':set(),'swatch':{'size'},'bar':{'source','track','vertical'},'group':{'children'},
+                            'control':{'action','feedback'},'rect':set(),'swatch':{'size'},'bar':{'source','track','vertical'},'group':{'children'},
                             'grid':{'source','children','columns','rows','slots','key','gap'}}[op])
+            if 'feedback' in node and node['feedback'] != 'pulse':
+                raise ValueError('Unsupported control feedback.')
             if op=='control' and node.get('action') not in ('power','press','activate','brightness','hue','temperature','cover','stop'):
                 raise ValueError('Unsupported entity control.')
             if 'vertical' in node and type(node['vertical']) is not bool:

@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.59 Windows
+# UltraBar Studio — 0.52.60 Windows
+
+## 0.52.60 update
+
+Home Assistant widget packages can show immediate visual feedback on touch before an entity reports its new state.
 
 ## 0.52.59 update
 
