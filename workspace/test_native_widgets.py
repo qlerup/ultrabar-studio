@@ -9,6 +9,19 @@ def card(key,drive):
 
 
 class NativeWidgetTests(unittest.TestCase):
+    def test_folder_preview_order_limit_and_return_destination(self):
+        target = 'studio_folder_' + 'b' * 32
+        folder, back = card('a','all'), card('b','all')
+        folder['param']['payload']['params'].update(kind='folder', target=target)
+        back['param']['payload']['params'].update(kind='folderBack', target='root')
+        children = [dict(type='TIME', id=str(i), name='Clock '+str(i)) for i in range(6)]
+        profiles = [dict(id='root',homeData=[folder]),dict(id=target,homeData=[back,*children])]
+        spec = specifications(profiles)[folder['id']]
+        self.assertEqual([child['id'] for child in spec['children']], ['0','1','2','3'])
+        back['param']['payload']['params']['target'] = target
+        with self.assertRaises(EditError):
+            specifications(profiles)
+
     def test_bambu_card_uses_its_display_name(self):
         from widget_scene import readings
         for fresh in (True, False):

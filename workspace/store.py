@@ -184,6 +184,8 @@ def widget_sizes(widget, records):
     if not isinstance(payload, dict) or payload.get('action') != 'studioNative':
         return ['large']
     spec = payload['params']
+    if spec.get('kind') in ('folder', 'folderBack'):
+        return ['large']
     record = next((item for item in records.values() if item.get('id') == spec.get('packageId')), {})
     template = next((item for item in record.get('widgets', [])
                      if item.get('id') == spec.get('widgetKey')), {})

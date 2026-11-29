@@ -23,7 +23,7 @@ class EditError(ValueError):
     pass
 
 
-STUDIO_PROFILE_ID = re.compile(r'studio_profile_[0-9a-f]{32}')
+STUDIO_PROFILE_ID = re.compile(r'studio_(?:profile|folder)_[0-9a-f]{32}')
 
 
 def wake_for_deploy(server, target):
@@ -555,6 +555,9 @@ def register_editor(server):
                     or any(not isinstance(key, str) or key not in {p['id'] for p in base} for key in removals)):
                 raise EditError('Invalid profile deletion.')
             permitted = set(draft.get('restored_profile_removals', ())) | set(removals)
+            if isinstance(profiles, list):
+                remaining = {p.get('id') for p in profiles if isinstance(p, dict) and isinstance(p.get('id'), str)}
+                permitted.update(p['id'] for p in base if p['id'].startswith('studio_folder_') and p['id'] not in remaining)
             validate(profiles, base, permitted)
             from sequences import scenes, steps
             for scene in scenes(profiles):

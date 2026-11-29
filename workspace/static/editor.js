@@ -39,7 +39,7 @@
   }
   function checkpoint(){history.push(clone({profiles:draft.profiles,background_apps:draft.background_apps||[],app_settings:draft.app_settings||{},vivo_screens:draft.vivo_screens||{},compact_profiles:draft.compact_profiles||{}}));if(history.length>30)history.shift();dirty=true;updateControls();}
   function change(fn,refresh=true){if(working||!draft)return;checkpoint();fn();if(refresh)renderEditor();}
-  function showMode(next){if(actionSaving)return;mode=next;for(const m of ['layout','actions','pc']){$(m+'-editor').hidden=m!==mode;$('mode-'+m).setAttribute('aria-pressed',m===mode);}if(mode==='pc')refreshPc();if(mode==='actions'){renderModules();requestAnimationFrame(()=>centerHardware($('action-devices')));}}
+  function showMode(next){if(actionSaving)return;if(next!=='layout'&&isFolderPage(current())){let root=current();while(isFolderPage(root))root=draft.profiles.find(p=>p.id===nativeSpec(root.homeData.find(w=>nativeSpec(w)?.kind==='folderBack')).target);selectEditorProfile(draft.profiles.indexOf(root));}mode=next;for(const m of ['layout','actions','pc']){$(m+'-editor').hidden=m!==mode;$('mode-'+m).setAttribute('aria-pressed',m===mode);}if(mode==='pc')refreshPc();if(mode==='actions'){renderModules();requestAnimationFrame(()=>centerHardware($('action-devices')));}}
   async function openEditor(){
     if(!snapshot||busy||working)return;
     window.studioStore?.leave();
@@ -68,9 +68,10 @@
     draft.app_settings??={};
     draft.vivo_screens??={};
     draft.compact_profiles??={};
+    if(!current())profileIndex=0;
     widgetIndex=Math.min(widgetIndex,Math.max(0,current().homeData.length-1));
     if(backgroundIndex>=draft.background_apps.length)backgroundIndex=-1;
-    const select=$('edit-profile');select.replaceChildren();draft.profiles.forEach((p,i)=>option(select,i,p.name));
+    const select=$('edit-profile');select.replaceChildren();draft.profiles.forEach((p,i)=>{if(!isFolderPage(p)||p===current())option(select,i,p.name);});
     option(select,'new','+ New profile…');select.lastElementChild.disabled=draft.profiles.length>=64;
     select.value=profileIndex;
     $('edit-profile-name').value=current()?.name||'';$('edit-show-names').checked=current()?.showName!==false;
@@ -79,6 +80,7 @@
   }
   function nativeSpec(w){return w.param?.payload?.action==='studioNative'?w.param.payload.params:null;}
   function widgetSizes(widget){
+    if(isNavigation(widget))return ['large'];
     const spec=nativeSpec(widget);
     if(!spec)return ['large'];
     const template=storePresets.find(item=>{
@@ -210,7 +212,30 @@
   }
   window.addEventListener('studio-store-changed',()=>{loadStorePresets();if(snapshot)loadCatalog();});
   function studioPcTemplate(kind){return {type:'PC_CONTROL',name:kind==='url'?'Open website':'Launch PC app',bgColor:'#242235',icon:'resId://pc_control_def_icon',iconScale:100,_new:true,_pcPending:true,param:{output:10,payload:{action:'studioAction',params:{id:'',kind}}}};}
-  function stock(){return [{type:'TIME',name:'Clock',iconScale:100,_new:true},studioPcTemplate('url'),studioPcTemplate('program')];}
+  function stock(){return [nativeTemplate('folder','Folder'),{type:'TIME',name:'Clock',iconScale:100,_new:true},studioPcTemplate('url'),studioPcTemplate('program')];}
+  const isFolderPage=p=>p?.id?.startsWith('studio_folder_');
+  const isNavigation=w=>['folder','folderBack'].includes(nativeSpec(w)?.kind);
+  function openFolder(w){
+    const i=draft.profiles.findIndex(p=>p.id===nativeSpec(w).target);
+    if(i>=0){selectEditorProfile(i);$('core-canvas').scrollLeft=0;}
+  }
+  function folderTree(profiles,id){
+    const ids=new Set([id]);
+    for(const key of ids){
+      const p=profiles.find(p=>p.id===key);
+      for(const w of p?.homeData||[])if(nativeSpec(w)?.kind==='folder')ids.add(nativeSpec(w).target);
+    }
+    return ids;
+  }
+  function createFolderPage(widget){
+    const id='studio_folder_'+crypto.randomUUID().replaceAll('-','');
+    const back=nativeTemplate('folderBack','Back');
+    back.id='studio_native_'+id.slice('studio_folder_'.length);
+    delete back._new;delete back._native;
+    nativeSpec(back).target=current().id;
+    nativeSpec(widget).target=id;
+    draft.profiles.push({id,name:widget.name,default:false,showName:true,iconScale:100,module:[],homeData:[back]});
+  }
   function library(){
     const existing=draft.profiles.flatMap(p=>p.homeData||[]).filter(w=>!nativeSpec(w)&&w.param?.payload?.action!=='studioAction');const seen=new Set();
     const hasBambuWidget=storePresets.some(w=>w._storePackage==='studio.bambu'&&nativeSpec(w)?.kind==='bambu');
@@ -397,10 +422,11 @@
     if(!container.children.length)container.append(el('p','muted','No matching widgets.'));
   }
   function addWidget(template,at=current().homeData.length,target=null){
+    if(nativeSpec(template)?.kind==='folder'&&draft.profiles.length>=64){message('Core supports up to 64 profiles and folders in total.',true);return;}
     backgroundIndex=-1;
     const widget=clone(template),companion=widget._bundledApp,sizes=widgetSizes(template);delete widget._sizes;delete widget._bundledApp;delete widget._storePackage;delete widget._storeKey;delete widget._storeVersion;if(widget._new){widget.id=(widget._native?'studio_native_':'studio_')+crypto.randomUUID().replaceAll('-','');delete widget._new;delete widget._native;}
     if(current().homeData.some(w=>w.id===widget.id)){message('This widget is already on Core. Select its card to edit it.');return;}
-    change(()=>{if(widget.type==='APPS')draft.background_apps=draft.background_apps.filter(a=>a.id!==widget.id);if(companion&&!draft.background_apps.some(a=>a.id===companion.id)&&!draft.profiles.some(p=>p.homeData.some(w=>w.type==='APPS'&&w.id===companion.id)))draft.background_apps.push({id:companion.id,name:companion.name,settings:{launch:false}});const layout=layoutParts();
+    change(()=>{if(nativeSpec(widget)?.kind==='folder')createFolderPage(widget);if(widget.type==='APPS')draft.background_apps=draft.background_apps.filter(a=>a.id!==widget.id);if(companion&&!draft.background_apps.some(a=>a.id===companion.id)&&!draft.profiles.some(p=>p.homeData.some(w=>w.type==='APPS'&&w.id===companion.id)))draft.background_apps.push({id:companion.id,name:companion.name,settings:{launch:false}});const layout=layoutParts();
       const previous=hasGrid()?positionsForCurrent():null;
       current().homeData.splice(at,0,widget);
       const small=target?.small||!sizes.includes('large'),selected=small?[...layout.small,widget.id]:layout.small;
@@ -748,6 +774,21 @@
   }
   function renderNativePreview(w,card){
     const spec=nativeSpec(w);card.classList.add('native-preview');card.style.backgroundColor=w.bgColor||'#192325';card.style.color=spec.textColor||'#eef6f2';card.style.setProperty('--widget-accent',spec.accent);
+    if(isNavigation(w)){
+      card.classList.add('folder-card');
+      card.replaceChildren(el('strong','folder-title',w.name));
+      if(spec.kind==='folderBack'){card.append(el('span','folder-back','\u2190'));return;}
+      const grid=el('span','folder-minis');
+      const page=draft.profiles.find(p=>p.id===spec.target);
+      for(const child of (page?.homeData||[]).filter(item=>nativeSpec(item)?.kind!=='folderBack').slice(0,4)){
+        const slot=el('span','folder-mini'),mini=el('span','folder-face');
+        if(isNavigation(child))mini.append(el('strong','',child.name));
+        else if(nativeSpec(child))renderNativePreview(child,mini);
+        else renderStockPreview(child,mini);
+        mini.inert=true;slot.append(mini);grid.append(slot);
+      }
+      card.append(grid);return;
+    }
     const installed=studioBinding(spec);
     if(spec.kind==='homeassistant' && installed?.descriptor.layout){
       window.widgetScene.preview(card,w.name,{...spec,background:w.bgColor,haState:homeRow(spec)||null},isSmall(w)?'small':'large',api,installed.version);
@@ -1018,11 +1059,20 @@
     if(grid)canvas.style.setProperty('--layout-right',gridMargin+nextFreeColumn(positions)*cellPitch+'px');
     else canvas.style.removeProperty('--layout-right');
     current().homeData.forEach((w,i)=>{const card=el('button','canvas-widget'+(backgroundIndex===-1&&i===widgetIndex?' selected':''));card.setAttribute('aria-pressed',backgroundIndex===-1&&i===widgetIndex);card.setAttribute('aria-label',w.name||types[w.type]||w.type);card.append(el('span','canvas-glyph',glyphs[w.type]||'◇'),el('strong','',w.name||types[w.type]||w.type),el('small','',nativeSpec(w)?'Studio '+nativeSpec(w).kind:w.type==='PC_CONTROL'?'PC action':w.type));if(w.bgColor)card.style.backgroundColor=w.bgColor;if(isSmall(w))card.classList.add('small-widget');if(grid){const [col,row]=positions[w.id];card.style.left=gridMargin+col*cellPitch+'px';card.style.top=gridMargin+row*rowPitch+'px';}if(nativeSpec(w))renderNativePreview(w,card);
+      if(isNavigation(w))card.ondblclick=()=>openFolder(w);
       card.onclick=event=>{
+        if(isNavigation(w)){
+          if(nativeSpec(w).kind==='folderBack'){openFolder(w);return;}
+          backgroundIndex=-1;widgetIndex=i;
+          for(const other of canvas.querySelectorAll(':scope > .canvas-widget')){
+            other.classList.toggle('selected',other===card);other.setAttribute('aria-pressed',String(other===card));
+          }
+          renderProperties();renderBackground();return;
+        }
         if(event.target.closest('.bambu-unfold') || (event.target.closest('.package-scene') && (nativeSpec(w)?.kind==='bambu'||studioBinding(nativeSpec(w)||{})?.descriptor.layout?.expanded) && event.offsetY>=card.clientHeight*.78)){showBambuUnfolded(w);return;}
         backgroundIndex=-1;widgetIndex=i;renderCanvas();renderBackground();renderProperties();
       };
-      draggable(card,{kind:'widget-move',index:i});dropzone(card,data=>{if(data.kind==='widget-new')addWidget(data.widget,i);if(data.kind==='widget-move')moveWidget(data.index,i);});canvas.append(card);
+      if(nativeSpec(w)?.kind!=='folderBack')draggable(card,{kind:'widget-move',index:i});dropzone(card,data=>{if(data.kind==='widget-new')addWidget(data.widget,i);if(data.kind==='widget-move')moveWidget(data.index,i);});canvas.append(card);
     });
     [...canvas.children].forEach((card,i)=>{if(!nativeSpec(current().homeData[i]))renderStockPreview(current().homeData[i],card);});
     renderEmptySlots(canvas,positions);
@@ -1073,6 +1123,23 @@
     if(backgroundIndex!==-1){renderBackgroundProperties($('widget-properties'));return;}
     const panel=$('widget-properties');panel.replaceChildren(el('h3','','Widget settings'));const w=current().homeData[widgetIndex];if(!w){panel.append(el('p','muted','Select a card to edit it.'));return;}
     const spec=nativeSpec(w),shortcut=pcWidgetSpec(w);
+    if(isNavigation(w)){
+      panel.append(button(spec.kind==='folder'?'Open folder':'Back',()=>openFolder(w)));
+      if(spec.kind==='folder'){
+        panel.append(field('Display name',w.name,v=>change(()=>{
+          w.name=v.trim()||'Folder';draft.profiles.find(p=>p.id===spec.target).name=w.name;
+        })));
+        panel.append(button('Remove folder',()=>{
+          const pages=folderTree(draft.profiles,spec.target);
+          if(draft.profiles.some(p=>pages.has(p.id)&&p.homeData.length>1)&&!confirm('Remove this folder and its contents from the draft?'))return;
+          change(()=>{const parent=current();removePlacement(parent,w.id);parent.homeData.splice(widgetIndex,1);
+            draft.profiles=draft.profiles.filter(p=>!pages.has(p.id));profileIndex=draft.profiles.indexOf(parent);
+            for(const id of pages)delete draft.compact_profiles[id];
+          });
+        },'danger-quiet'));
+      }
+      return;
+    }
     const packagePanel=spec&&spec.kind!=='homeassistant'&&studioBinding(spec)?.descriptor.api===2;
     panel.append(el('span','badge',spec?'Studio widget':shortcut?(shortcut.kind==='url'?'Website':'PC app'):w.type));
     if(spec?.kind==='homeassistant'){
@@ -1480,7 +1547,7 @@
   }
   function renderManagedList(){
     const list=$('managed-profiles');list.replaceChildren();
-    for(const p of managed){
+    for(const p of managed.filter(p=>!isFolderPage(p))){
       const b=button('',()=>{managedId=p.id;renderManager();},'profile-button');
       b.setAttribute('aria-pressed',String(p.id===managedId));
       b.append(profileBadge(p),el('span','profile-caption',p.name||'Unnamed profile'));
@@ -1492,7 +1559,7 @@
     const p=managerProfile();renderManagedList();
     $('managed-name').value=p.name;$('managed-icon').value='';
     $('managed-default').checked=!!p.default;$('managed-default').disabled=!!p.default;
-    $('profile-delete').disabled=managed.length===1;$('profile-add').disabled=managed.length>=64;
+    $('profile-delete').disabled=managed.filter(item=>!isFolderPage(item)).length===1;$('profile-add').disabled=managed.length>=64;
     $('profile-clear-icon').disabled=!p.icon;
   }
   function lockManager(value){
@@ -1503,7 +1570,7 @@
   $('nav-profiles').onclick=async()=>{
     if(!snapshot||working||actionSaving||busy)return;
     await openEditor();if(!draft||draft.device_id!==snapshot?.device_id)return;
-    managed=clone(draft.profiles);managedId=current().id;$('profiles-message').textContent='';
+    managed=clone(draft.profiles);managedId=(isFolderPage(current())?managed.find(p=>!isFolderPage(p)):current()).id;$('profiles-message').textContent='';
     renderManager();$('profiles-dialog').showModal();
   };
   $('managed-name').oninput=e=>{managerProfile().name=e.target.value;renderManagedList();};
@@ -1523,8 +1590,8 @@
   $('profile-delete').onclick=()=>{
     const p=managerProfile();
     if(managed.length<2||!confirm('Delete '+p.name+' and its layout from this draft?'))return;
-    const i=managed.indexOf(p);managed.splice(i,1);
-    const next=managed[Math.min(i,managed.length-1)];managedId=next.id;if(p.default)next.default=true;renderManager();
+    const pages=folderTree(managed,p.id);managed=managed.filter(item=>!pages.has(item.id));
+    const next=managed.find(item=>!isFolderPage(item));managedId=next.id;if(p.default)next.default=true;renderManager();
   };
   $('profiles-dialog').addEventListener('cancel',e=>{if(managerBusy)e.preventDefault();});
   $('profiles-cancel').onclick=()=>$('profiles-dialog').close();
@@ -1581,7 +1648,13 @@
     });
     if(!$('new-profile-dialog').open)$('edit-profile').focus();
   };
-  $('edit-profile-name').onchange=()=>change(()=>current().name=$('edit-profile-name').value);
+  $('edit-profile-name').onchange=()=>change(()=>{
+    const page=current();page.name=$('edit-profile-name').value.trim()||(isFolderPage(page)?'Folder':'Profile');
+    if(isFolderPage(page))for(const p of draft.profiles){
+      const card=p.homeData.find(w=>nativeSpec(w)?.kind==='folder'&&nativeSpec(w).target===page.id);
+      if(card){card.name=page.name;break;}
+    }
+  });
   $('edit-show-names').onchange=()=>change(()=>current().showName=$('edit-show-names').checked);
   $('widget-undo').onclick=()=>{if(working||!history.length)return;Object.assign(draft,history.pop());backgroundIndex=-1;dirty=true;pcWidgetForms.clear();resetActionComposer();renderEditor();};
   $('action-undo').onclick=()=>$('widget-undo').click();

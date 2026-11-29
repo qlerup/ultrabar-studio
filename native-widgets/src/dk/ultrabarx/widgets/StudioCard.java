@@ -38,6 +38,39 @@ public final class StudioCard extends View {
     private final Paint paint = new Paint(3);
     private final HomeTile home = new HomeTile();
     private boolean homeActive;
+    private String folderTarget;
+    private StudioCard[] miniatureCards;
+
+    static boolean isReturnCard(String id) {
+        JSONObject specs = state.optJSONObject("widgets");
+        JSONObject spec = specs == null ? null : specs.optJSONObject(id);
+        return spec != null && "folderBack".equals(spec.optString("kind"));
+    }
+
+    @Override public boolean performClick() {
+        super.performClick();
+        if (folderTarget == null) {
+            if (bambuSpec != null) BambuTile.expand(this, bambuSpec);
+            return true;
+        }
+        Context context = getContext();
+        while (!(context instanceof android.app.Activity) && context instanceof android.content.ContextWrapper)
+            context = ((android.content.ContextWrapper)context).getBaseContext();
+        try {
+            java.lang.reflect.Field model = context.getClass().getDeclaredField("mProfileView");
+            model.setAccessible(true);
+            Object viewModel = model.get(context);
+            viewModel.getClass().getMethod("getProfile", String.class).invoke(viewModel, folderTarget);
+            int listId = getResources().getIdentifier("recycle_view", "id", "com.ultrabar.launch");
+            View list = ((android.app.Activity)context).findViewById(listId);
+            if (list != null) list.getClass().getMethod("scrollToPosition", int.class).invoke(list, 0);
+        } catch (ReflectiveOperationException failure) {
+            android.util.Log.e("StudioFolder", "Could not open folder page", failure);
+            android.widget.Toast.makeText(context, "Could not open this folder", android.widget.Toast.LENGTH_SHORT).show();
+        }
+        return true;
+    }
+
     public static String drainHomeActions(){return HomeTile.drain();}
     private final SplitFlap splitFlap = new SplitFlap();
     private String widgetId, title;
@@ -166,7 +199,58 @@ public final class StudioCard extends View {
         bambuSpec=spec!=null&&("bambu".equals(spec.optString("kind")) || frames!=null && frames.has("expanded"))?spec:null;
         if(bambuSpec!=null)try{bambuSpec.put("_widgetId",widgetId);}catch(Exception ignored){}
         homeActive=spec!=null && "homeassistant".equals(spec.optString("kind"));
-        setClickable(bambuSpec != null || homeActive);
+        boolean folder = spec != null && ("folder".equals(spec.optString("kind")) || "folderBack".equals(spec.optString("kind")));
+        folderTarget = folder ? spec.optString("target") : null;
+        setClickable(folder || bambuSpec != null || homeActive);
+        if (folder) {
+            c.save();
+            c.scale(scale, scale);
+            int width = Math.round(getWidth() / scale);
+            c.drawColor(Color.parseColor(spec.optString("background", "#192325")));
+            smallText(c, title == null ? "Folder" : title, width, 32, 18, white, true);
+            JSONArray children = spec.optJSONArray("children");
+            if (children == null) smallText(c, "\u2190", width, 155, 62, white, false);
+            for (int i = 0; children != null && i < Math.min(4, children.length()); i++) {
+                JSONObject child = children.optJSONObject(i);
+                float left = width / 2f - 92 + (i % 2) * 95, top = 46 + (i / 2) * 85;
+                c.save();
+                c.translate(left, top);
+                paint.setColor(Color.rgb(43,56,57));
+                c.drawRoundRect(0, 0, 89, 79, 9, 9, paint);
+                JSONObject nativeChild = specs.optJSONObject(child.optString("id"));
+                boolean drawn = nativeChild != null && !"folder".equals(nativeChild.optString("kind"))
+                    && !"folderBack".equals(nativeChild.optString("kind"));
+                if (drawn) {
+                    if (miniatureCards == null) miniatureCards = new StudioCard[4];
+                    if (miniatureCards[i] == null) miniatureCards[i] = new StudioCard(getContext());
+                    StudioCard miniature = miniatureCards[i];
+                    miniature.widgetId = child.optString("id");
+                    miniature.title = child.optString("name");
+                    miniature.layout(0, 0, 260, 240);
+                    c.save();
+                    c.clipRect(0, 0, 89, 79);
+                    c.scale(89f / 260, 79f / 240);
+                    miniature.draw(c);
+                    c.restore();
+                }
+                if (!drawn) {
+                    String type = nativeChild == null ? child.optString("type") : nativeChild.optString("kind");
+                    String icon = "APPS".equals(type) ? "\u25a6" : "TIME".equals(type) || "clock".equals(type) ? "\u25f7" :
+                        "folder".equals(type) ? "\u25a4" : "PC_CONTROL".equals(type) ? "\u2197" : type.toUpperCase(java.util.Locale.ROOT);
+                    if ("TIME".equals(type)) icon = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString();
+                    JSONObject metrics = state.optJSONObject("metrics");
+                    if (metrics != null && ("CPU".equals(type) || "MEMORY".equals(type))) {
+                        double value = metrics.optDouble(type.toLowerCase(java.util.Locale.ROOT));
+                        if (!Double.isNaN(value)) icon = Math.round(value) + "%";
+                    }
+                    smallText(c, icon, 89, 38, 18, accent, true);
+                    smallText(c, child.optString("name"), 89, 62, 12, white, true);
+                }
+                c.restore();
+            }
+            c.restore();
+            return;
+        }
         if(homeActive && frames==null){home.draw(c,this,widgetId,spec,received>0 && SystemClock.elapsedRealtime()-received<10000);return;}
         boolean small = getHeight() < 160;
         if (getParent() instanceof View) {
@@ -255,8 +339,7 @@ public final class StudioCard extends View {
     }
     @Override public boolean onTouchEvent(MotionEvent event){
         if(homeActive)return home.touch(this,event);
-        if(bambuSpec==null)return super.onTouchEvent(event);
+        if(folderTarget!=null || bambuSpec==null)return super.onTouchEvent(event);
         if(event.getAction()==MotionEvent.ACTION_UP){performClick();return true;}return true;
     }
-    @Override public boolean performClick(){super.performClick();if(bambuSpec!=null)BambuTile.expand(this,bambuSpec);return true;}
 }

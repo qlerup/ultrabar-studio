@@ -10,6 +10,31 @@ import server,widget_images
 
 
 class StudioShortcutBrowserTests(unittest.TestCase):
+    def test_folder_drag_open_return_preview_and_save(self):
+        with sync_playwright() as pw, wizard_fixture.ActionWizardTests().workspace(pw) as (page,host,*_):
+            page.set_viewport_size(dict(width=1920,height=1100))
+            page.locator('#mode-layout').click()
+            library = page.locator('#widget-library')
+            screen = page.locator('#core-screen')
+            cards = page.locator('#core-canvas')
+            library.get_by_role('button', name='Folder', exact=True).drag_to(screen)
+            folder = cards.get_by_role('button', name='Folder', exact=True)
+            expect(folder).to_be_visible()
+            page.wait_for_timeout(450)
+            folder.dblclick()
+            back = cards.get_by_role('button', name='Back', exact=True)
+            expect(back).to_be_visible()
+            for i in range(5):
+                library.get_by_role('button', name='Clock', exact=True).first.drag_to(screen)
+            expect(cards.locator(':scope > .canvas-widget')).to_have_count(6)
+            page.locator('#draft-save').click()
+            expect(page.locator('#draft-status')).to_contain_text('Draft saved')
+            page.wait_for_timeout(450)  # Canvas ignores the trailing click of a drag.
+            back.click()
+            expect(folder.locator('.folder-mini')).to_have_count(4)
+            folder.dblclick()
+            expect(cards.locator(':scope > .canvas-widget')).to_have_count(6)
+
     def test_separate_templates_editable_settings_upload_and_program_icon(self):
         with sync_playwright() as pw, wizard_fixture.ActionWizardTests().workspace(pw) as (page,host,root,program,picker,legacy), patch.object(widget_images,'program_png',return_value=png('#78bbdd')):
             page.set_viewport_size(dict(width=1920,height=1100));page.locator('#mode-layout').click()

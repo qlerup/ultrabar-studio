@@ -113,6 +113,9 @@ def check_lineos(package_dump):
 
 def specifications(profiles):
     result = {}
+    pages = {p.get('id'): p for p in profiles}
+    parents = {}
+    back_links = {}
     for profile in profiles:
         for widget in profile.get('homeData', []):
             param = widget.get('param')
@@ -123,7 +126,7 @@ def specifications(profiles):
             spec = payload.get('params')
             if widget.get('type') != 'PC_CONTROL' or not re.fullmatch(r'studio_native_[a-f0-9]{32}', key):
                 raise EditError('Invalid native widget ID or type.')
-            if not isinstance(spec, dict) or spec.get('kind') not in ('cpu', 'memory', 'gpu', 'disk', 'clock', 'bambu','scene','homeassistant'):
+            if not isinstance(spec, dict) or spec.get('kind') not in ('cpu', 'memory', 'gpu', 'disk', 'clock', 'bambu','scene','homeassistant','folder','folderBack'):
                 raise EditError('Choose a supported Studio widget.')
             from bambu_contract import validate as validate_bambu
             try:validate_bambu(spec)
@@ -156,11 +159,38 @@ def specifications(profiles):
                 if not isinstance(drives, list) or not 1 <= len(drives) <= 2 or any(not isinstance(d, str) or not re.fullmatch(r'[A-Z]:\\', d) for d in drives) or len(set(drives)) != len(drives):
                     raise EditError('Each disk widget can show at most two distinct drives.')
             effective = dict(spec, background=widget.get('bgColor') or '#192325')
+            if spec['kind'] in ('folder', 'folderBack'):
+                target = spec.get('target')
+                if not isinstance(target, str) or target not in pages:
+                    raise EditError('Folder navigation requires an existing destination.')
+                if spec['kind'] == 'folder':
+                    if not target.startswith('studio_folder_') or target in parents:
+                        raise EditError('Each folder needs its own page.')
+                    parents[target] = profile['id']
+                    children = [w for w in pages[target]['homeData'] if w.get('id') != 'studio_native_' + target.removeprefix('studio_folder_')]
+                    effective['children'] = [dict(id=w['id'], name=w.get('name') or w['type'], type=w['type'],
+                                                  background=w.get('bgColor') or '#293637') for w in children[:4]]
+                else:
+                    page_id = profile['id']
+                    if not page_id.startswith('studio_folder_') or key != 'studio_native_' + page_id.removeprefix('studio_folder_'):
+                        raise EditError('Invalid folder return card.')
+                    back_links[page_id] = target
             effective.pop('_scene', None)
             effective['_cardTitle'] = widget.get('name', '')
             if key in result and result[key] != effective:
                 raise EditError('Widgets with the same ID must use the same hardware source across profiles.')
             result[key] = effective
+    for page_id in pages:
+        if isinstance(page_id, str) and page_id.startswith('studio_folder_'):
+            if page_id not in parents or parents[page_id] != back_links.get(page_id) or pages[page_id].get('default'):
+                raise EditError('Folder and return card must link to each other.')
+            seen = set()
+            ancestor = page_id
+            while ancestor in parents:
+                if ancestor in seen:
+                    raise EditError('A folder cannot contain itself.')
+                seen.add(ancestor)
+                ancestor = parents[ancestor]
     return result
 
 

@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.62 Windows
+# UltraBar Studio — 0.52.63 Windows
+
+## 0.52.63 update
+
+Studio folders open another Core widget layout. Double-click a folder in the editor to arrange its widgets and use Back to return.
 
 ## 0.52.62 update
 

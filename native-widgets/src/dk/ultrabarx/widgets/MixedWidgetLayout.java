@@ -55,6 +55,15 @@ public final class MixedWidgetLayout {
         Object instance = preferences.getMethod("getIns").invoke(null);
         Object profile = preferences.getMethod("getProfile").invoke(instance);
         String profileId = (String) profile.getClass().getMethod("getId").invoke(profile);
+        Field records = home.getClass().getDeclaredField("mData");
+        records.setAccessible(true);
+        for (Object widget : (List<?>) records.get(home)) {
+            String id = (String) widget.getClass().getMethod("getId").invoke(widget);
+            if (StudioCard.isReturnCard(id)) {
+                profileId = "studio_folder_" + id.substring("studio_native_".length());
+                break;
+            }
+        }
         JSONObject layout = profiles.optJSONObject(profileId);
         JSONArray ids = layout == null ? profiles.optJSONArray(profileId) : layout.getJSONArray("small");
         JSONObject coordinates = layout == null ? null : layout.getJSONObject("positions");
