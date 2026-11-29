@@ -990,7 +990,7 @@
       const url=el('input'), tokenInput=el('input');
       url.type='url'; url.placeholder='http://homeassistant.local:8123'; url.value=haCatalog?.url||'';
       tokenInput.type='password'; tokenInput.autocomplete='new-password';
-      function label(text,input){const tag=el('label','property-field',text);tag.append(input);box.append(tag);}
+      function label(text,input){input.setAttribute('aria-label',text);const tag=el('label','property-field',text);tag.append(input);box.append(tag);}
       label('Home Assistant URL',url); label('Access token',tokenInput);
       box.append(button('Connect',async()=>{await load({method:'POST',body:JSON.stringify({url:url.value,token:tokenInput.value})});}),
                  button('Refresh entities',()=>load()),status);
@@ -1028,7 +1028,7 @@
       if(!packagePanel)panel.append(field('Text color',spec.textColor||'#eef6f2',v=>change(()=>spec.textColor=v),'color'),field('Accent color',spec.accent,v=>change(()=>spec.accent=v),'color'));
       if(spec.packageId)panel.append(el('p','muted','Store package: '+spec.packageId+' / '+spec.packageVersion));
       if(spec.kind==='homeassistant')haSettings(panel,spec);
-      renderPackageSettings(panel,spec,w);
+      else renderPackageSettings(panel,spec,w);
       if(spec.kind==='bambu'||studioBinding(spec)?.descriptor.layout?.expanded){
         const unfold=button('Preview unfolded widget',()=>showBambuUnfolded(w));
         unfold.setAttribute('aria-haspopup','dialog');panel.append(unfold);
