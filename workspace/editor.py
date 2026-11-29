@@ -301,7 +301,7 @@ def validate(profiles, base, restored_removals=()):
             if w['id'] in ids:
                 raise EditError('The same widget cannot appear twice in a profile.')
             ids.add(w['id'])
-            if w['type'] not in ('CPU', 'MEMORY', 'STORAGE', 'TIME', 'APPS', 'PC_CONTROL') and w != original_widgets.get(w['id']):
+            if w['type'] not in ('CPU', 'MEMORY', 'STORAGE', 'TIME', 'APPS', 'PC_CONTROL') and w != original_widgets.get(w['id']) and not (p['id'].startswith('studio_folder_') and any(w in source.get('homeData', []) for source in base)):
                 raise EditError('This widget type can be preserved and reordered, but cannot be created or edited yet.')
             if 'name' in w and (not isinstance(w['name'], str) or len(w['name']) > 100):
                 raise EditError('Widget names must contain at most 100 characters.')

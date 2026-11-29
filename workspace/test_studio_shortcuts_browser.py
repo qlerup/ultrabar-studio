@@ -10,6 +10,29 @@ import server,widget_images
 
 
 class StudioShortcutBrowserTests(unittest.TestCase):
+    def test_drop_existing_and_new_widgets_on_closed_folder(self):
+        with sync_playwright() as pw, wizard_fixture.ActionWizardTests().workspace(pw) as (page,host,*_):
+            page.set_viewport_size(dict(width=1920,height=1100))
+            page.locator('#mode-layout').click()
+            library = page.locator('#widget-library')
+            canvas = page.locator('#core-canvas')
+            page.get_by_label('Display name',exact=True).fill('Office clock')
+            page.get_by_label('Display name',exact=True).press('Tab')
+            library.get_by_role('button',name='Folder',exact=True).drag_to(page.locator('#core-screen'))
+            folder = canvas.get_by_role('button',name='Folder',exact=True)
+            canvas.get_by_role('button',name='Office clock',exact=True).drag_to(folder)
+            expect(folder.locator('.folder-mini')).to_have_count(1)
+            expect(canvas.locator(':scope > .canvas-widget')).to_have_count(1)
+            library.get_by_role('button',name='Clock',exact=True).first.drag_to(folder)
+            expect(folder.locator('.folder-mini')).to_have_count(2)
+            page.locator('#widget-undo').click()
+            expect(folder.locator('.folder-mini')).to_have_count(1)
+            page.locator('#draft-save').click()
+            expect(page.locator('#draft-status')).to_contain_text('Draft saved')
+            saved=page.request.get('http://'+host+'/api/editor',headers={'X-Studio-Token':server.SESSION_TOKEN}).json()['draft']
+            child=next(p for p in saved['profiles'] if p['id'].startswith('studio_folder_'))
+            self.assertEqual(child['homeData'][-1],dict(id='clock',type='TIME',name='Office clock',iconScale=100))
+
     def test_folder_drag_open_return_preview_and_save(self):
         with sync_playwright() as pw, wizard_fixture.ActionWizardTests().workspace(pw) as (page,host,*_):
             page.set_viewport_size(dict(width=1920,height=1100))

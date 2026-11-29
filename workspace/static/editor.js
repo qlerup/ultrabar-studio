@@ -96,7 +96,7 @@
     return Array.isArray(value)?{small:value,positions:null,splits:[]}:{small:[],positions:null,splits:[],...value};
   }
   function hasGrid(){const layout=layoutParts();return !!(layout.small.length||layout.splits.length||Object.keys(layout.positions||{}).length);}
-  function isSmall(widget){return layoutParts().small.includes(widget.id);}
+  function isSmall(widget,profile=current()){return layoutParts(profile).small.includes(widget.id);}
   function footprintWidth(widget,small){return small?1:widget.type==='TIME'?4:2;}
   function storeLayout(profile,small,positions,splits=layoutParts(profile).splits){
     if(splits.length)draft.compact_profiles={...draft.compact_profiles,[profile.id]:{small,positions:positions||{},splits}};
@@ -104,10 +104,10 @@
     else if(small.length)draft.compact_profiles={...draft.compact_profiles,[profile.id]:small};
     else delete draft.compact_profiles[profile.id];
   }
-  function automaticPositions(){
+  function automaticPositions(profile=current()){
     const positions=Object.create(null);let column=0,row=0;
-    for(const widget of current().homeData){
-      if(isSmall(widget)){
+    for(const widget of profile.homeData){
+      if(isSmall(widget,profile)){
         positions[widget.id]=[column,row];
         if(row===1)column++;
         row=1-row;
@@ -133,8 +133,8 @@
       return column<x+footprintWidth(other,otherSmall)&&x<column+footprintWidth(widget,small)&&(!small||!otherSmall||row===y);
     });
   }
-  function nextFreeColumn(positions){
-    return Math.max(0,...layoutParts().splits.map(col=>col+2),...current().homeData.filter(w=>Object.hasOwn(positions,w.id)).map(w=>positions[w.id][0]+footprintWidth(w,isSmall(w))));
+  function nextFreeColumn(positions,profile=current()){
+    return Math.max(0,...layoutParts(profile).splits.map(col=>col+2),...profile.homeData.filter(w=>Object.hasOwn(positions,w.id)).map(w=>positions[w.id][0]+footprintWidth(w,isSmall(w,profile))));
   }
   function proposePosition(widget,small,cell){
     if(!small&&splitOverlaps(cell[0],footprintWidth(widget,false)))return null;
@@ -227,12 +227,12 @@
     }
     return ids;
   }
-  function createFolderPage(widget){
+  function createFolderPage(widget,parent){
     const id='studio_folder_'+crypto.randomUUID().replaceAll('-','');
     const back=nativeTemplate('folderBack','Back');
     back.id='studio_native_'+id.slice('studio_folder_'.length);
     delete back._new;delete back._native;
-    nativeSpec(back).target=current().id;
+    nativeSpec(back).target=parent.id;
     nativeSpec(widget).target=id;
     draft.profiles.push({id,name:widget.name,default:false,showName:true,iconScale:100,module:[],homeData:[back]});
   }
@@ -286,6 +286,47 @@
     const insertion=!positions&&d.payload.kind==='widget-new'&&gridInsertion(widget,!sizes.includes('large'),column);
     return {...(insertion||{cell,positions,small,span:footprintWidth(widget,small)}),rect,scale};
   }
+  function folderDrop(d){
+    const hit=document.elementFromPoint(d.x,d.y)?.closest('#core-canvas > [data-folder-target]');
+    if(!hit||hit===d.node)return null;
+    const rect=hit.getBoundingClientRect(),edge=Math.min(14,rect.width*.1);
+    return d.x>=rect.left+edge&&d.x<=rect.right-edge?hit:null;
+  }
+  function appendToPage(page,widget,small){
+    const layout=layoutParts(page);
+    let positions=layout.positions;
+    if(layout.splits.length||positions&&Object.keys(positions).length){
+      if(!positions||!Object.keys(positions).length)positions=automaticPositions(page);
+      positions={...positions,[widget.id]:[nextFreeColumn(positions,page),0]};
+    }
+    page.homeData.push(widget);
+    storeLayout(page,small?[...layout.small,widget.id]:layout.small,positions);
+  }
+  function dropIntoFolder(payload,card){
+    const page=draft.profiles.find(p=>p.id===card.dataset.folderTarget);
+    if(!page)return;
+    if(page.homeData.length>=128){message('This folder is full.',true);return;}
+    const layout=layoutParts(page);
+    if((layout.splits.length||Object.keys(layout.positions||{}).length)&&nextFreeColumn(Object.keys(layout.positions||{}).length?layout.positions:automaticPositions(page),page)>=512){
+      message('There is no space at the end of this folder.',true);return;
+    }
+    if(payload.kind==='widget-new'||payload.kind==='widget-background'){
+      addWidget(payload.widget,page.homeData.length,null,page);
+      return;
+    }
+    const parent=current(),widget=parent.homeData[payload.index];
+    if(page.homeData.some(w=>w.id===widget.id)){message('This widget is already in the folder.',true);return;}
+    const small=isSmall(widget);
+    change(()=>{
+      removePlacement(parent,widget.id);parent.homeData.splice(payload.index,1);
+      appendToPage(page,widget,small);
+      if(nativeSpec(widget)?.kind==='folder'){
+        const childPage=draft.profiles.find(p=>p.id===nativeSpec(widget).target);
+        nativeSpec(childPage.homeData.find(w=>nativeSpec(w)?.kind==='folderBack')).target=page.id;
+      }
+      backgroundIndex=-1;widgetIndex=parent.homeData.findIndex(w=>nativeSpec(w)?.target===page.id);
+    });
+  }
   function paintWidgetDrag(){
     const d=widgetPointer;if(!d?.active)return;
     $('background-drop').classList.toggle('is-drop-target',overBackground(d.x,d.y)&&dragApp(d.payload)?.type==='APPS');
@@ -296,6 +337,9 @@
       if(d.x<screen.left+40)$('core-canvas').scrollLeft-=12;
       if(d.x>screen.right-40)$('core-canvas').scrollLeft+=12;
       at=widgetDropIndex(d.x,d.y);
+      const folder=folderDrop(d);
+      if(d.folder!==folder){d.folder?.classList.remove('folder-drop-target');d.folder=folder;folder?.classList.add('folder-drop-target');}
+      if(folder){d.marker.hidden=true;$('core-canvas').classList.remove('grid-drag');d.frame=requestAnimationFrame(paintWidgetDrag);return;}
       const grid=gridDrop(d);
       $('core-canvas').classList.toggle('grid-drag',!!grid);
       d.marker.classList.toggle('grid-marker',!!grid&&!grid.insertion);
@@ -316,19 +360,22 @@
       const height=Math.min(90,screen.height*.42);
       d.marker.hidden=false;d.marker.style.left=Math.max(screen.left+10,Math.min(screen.right-14,x))+'px';
       d.marker.style.top=(screen.top+(screen.height-height)/2)+'px';d.marker.style.height=height+'px';
-    }else{d.marker.hidden=true;$('core-canvas').classList.remove('grid-drag');}
+    }else{d.folder?.classList.remove('folder-drop-target');d.folder=null;d.marker.hidden=true;$('core-canvas').classList.remove('grid-drag');}
     d.frame=requestAnimationFrame(paintWidgetDrag);
   }
   function endWidgetDrag(cancel=false){
     const d=widgetPointer;if(!d)return;widgetPointer=null;
     if(d.node.hasPointerCapture(d.pointerId))d.node.releasePointerCapture(d.pointerId);
     if(!d.active)return;
+    d.folder?.classList.remove('folder-drop-target');
     cancelAnimationFrame(d.frame);d.ghost.remove();d.marker.remove();d.node.classList.remove('dragging');
     $('background-drop').classList.remove('is-drop-target');
     $('core-canvas').classList.remove('grid-drag');
     const at=widgetDropIndex(d.x,d.y);drag=null;suppressWidgetClickUntil=Date.now()+400;
     if(!cancel&&overBackground(d.x,d.y)){addBackground(dragApp(d.payload));return;}
     if(cancel||at===null){message('Move cancelled.');return;}
+    const folder=folderDrop(d);
+    if(folder){dropIntoFolder(d.payload,folder);return;}
     const grid=gridDrop(d);
     if(grid&&!grid.positions){message('Choose an empty position or drop onto a widget that can swap places.',true);return;}
     if(d.payload.kind==='widget-new')addWidget(d.payload.widget,at,grid);
@@ -362,7 +409,7 @@
     }
     if(d.active)event.preventDefault();
   },{passive:false});
-  document.addEventListener('pointerup',event=>{if(widgetPointer?.pointerId===event.pointerId)endWidgetDrag();});
+  document.addEventListener('pointerup',event=>{if(widgetPointer?.pointerId===event.pointerId){widgetPointer.x=event.clientX;widgetPointer.y=event.clientY;endWidgetDrag();}});
   document.addEventListener('pointercancel',()=>endWidgetDrag(true));
   window.addEventListener('blur',()=>endWidgetDrag(true));
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&widgetPointer){event.preventDefault();endWidgetDrag(true);}});
@@ -421,12 +468,18 @@
     }
     if(!container.children.length)container.append(el('p','muted','No matching widgets.'));
   }
-  function addWidget(template,at=current().homeData.length,target=null){
+  function addWidget(template,at=current().homeData.length,target=null,page=current()){
     if(nativeSpec(template)?.kind==='folder'&&draft.profiles.length>=64){message('Core supports up to 64 profiles and folders in total.',true);return;}
     backgroundIndex=-1;
     const widget=clone(template),companion=widget._bundledApp,sizes=widgetSizes(template);delete widget._sizes;delete widget._bundledApp;delete widget._storePackage;delete widget._storeKey;delete widget._storeVersion;if(widget._new){widget.id=(widget._native?'studio_native_':'studio_')+crypto.randomUUID().replaceAll('-','');delete widget._new;delete widget._native;}
-    if(current().homeData.some(w=>w.id===widget.id)){message('This widget is already on Core. Select its card to edit it.');return;}
-    change(()=>{if(nativeSpec(widget)?.kind==='folder')createFolderPage(widget);if(widget.type==='APPS')draft.background_apps=draft.background_apps.filter(a=>a.id!==widget.id);if(companion&&!draft.background_apps.some(a=>a.id===companion.id)&&!draft.profiles.some(p=>p.homeData.some(w=>w.type==='APPS'&&w.id===companion.id)))draft.background_apps.push({id:companion.id,name:companion.name,settings:{launch:false}});const layout=layoutParts();
+    if(page.homeData.some(w=>w.id===widget.id)){message('This widget is already on Core. Select its card to edit it.');return;}
+    change(()=>{if(nativeSpec(widget)?.kind==='folder')createFolderPage(widget,page);if(widget.type==='APPS')draft.background_apps=draft.background_apps.filter(a=>a.id!==widget.id);if(companion&&!draft.background_apps.some(a=>a.id===companion.id)&&!draft.profiles.some(p=>p.homeData.some(w=>w.type==='APPS'&&w.id===companion.id)))draft.background_apps.push({id:companion.id,name:companion.name,settings:{launch:false}});
+      if(page!==current()){
+        appendToPage(page,widget,!sizes.includes('large'));
+        widgetIndex=current().homeData.findIndex(w=>nativeSpec(w)?.target===page.id);
+        return;
+      }
+      const layout=layoutParts();
       const previous=hasGrid()?positionsForCurrent():null;
       current().homeData.splice(at,0,widget);
       const small=target?.small||!sizes.includes('large'),selected=small?[...layout.small,widget.id]:layout.small;
@@ -1059,6 +1112,7 @@
     if(grid)canvas.style.setProperty('--layout-right',gridMargin+nextFreeColumn(positions)*cellPitch+'px');
     else canvas.style.removeProperty('--layout-right');
     current().homeData.forEach((w,i)=>{const card=el('button','canvas-widget'+(backgroundIndex===-1&&i===widgetIndex?' selected':''));card.setAttribute('aria-pressed',backgroundIndex===-1&&i===widgetIndex);card.setAttribute('aria-label',w.name||types[w.type]||w.type);card.append(el('span','canvas-glyph',glyphs[w.type]||'◇'),el('strong','',w.name||types[w.type]||w.type),el('small','',nativeSpec(w)?'Studio '+nativeSpec(w).kind:w.type==='PC_CONTROL'?'PC action':w.type));if(w.bgColor)card.style.backgroundColor=w.bgColor;if(isSmall(w))card.classList.add('small-widget');if(grid){const [col,row]=positions[w.id];card.style.left=gridMargin+col*cellPitch+'px';card.style.top=gridMargin+row*rowPitch+'px';}if(nativeSpec(w))renderNativePreview(w,card);
+      if(nativeSpec(w)?.kind==='folder')card.dataset.folderTarget=nativeSpec(w).target;
       if(isNavigation(w))card.ondblclick=()=>openFolder(w);
       card.onclick=event=>{
         if(isNavigation(w)){

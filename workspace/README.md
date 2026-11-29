@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.63 Windows
+# UltraBar Studio — 0.52.64 Windows
+
+## 0.52.64 update
+
+Drop existing widgets or new library items directly onto a folder to add them. Drop near the side edges to reorder cards.
 
 ## 0.52.63 update
 
