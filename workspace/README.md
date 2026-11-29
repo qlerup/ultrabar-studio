@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.69 Windows
+# UltraBar Studio — 0.52.70 Windows
+
+## 0.52.70 update
+
+Choose the KnobKey ring or center button independently. DotKey now includes its long button. VivoCube artwork is visible without a screen button caption.
 
 ## 0.52.69 update
 

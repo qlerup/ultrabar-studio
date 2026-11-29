@@ -150,7 +150,7 @@ class ActionWizardTests(unittest.TestCase):
     def test_drag_library_actions_into_one_gesture(self):
         with sync_playwright() as pw, self.workspace(pw) as (page, *_):
             page.locator('#action-devices [data-layout-key="0000000000000001"]').click()
-            page.locator('#module-control-map [data-control="dial"]').click()
+            page.locator('#module-control-map [data-control="0"]').click()
             page.locator('[data-input-key="0:doubleClick"]').click()
             sequence = page.locator('#action-sequence')
             rows = sequence.locator('.sequence-item')
@@ -204,7 +204,7 @@ class ActionWizardTests(unittest.TestCase):
         with sync_playwright() as pw, self.workspace(pw) as (page,host,root,program,picker,legacy):
             first=page.locator('#action-devices [data-layout-key="0000000000000001"]')
             first.click()
-            page.locator('#module-control-map [data-control="dial"]').click()
+            page.locator('#module-control-map [data-control="0"]').click()
             expect(page.locator('#action-step-type')).not_to_be_visible()
             expect(page.locator('#action-step-settings')).not_to_be_visible()
             page.locator('[data-input-key="0:singleClick"]').click()
@@ -253,13 +253,13 @@ class ActionWizardTests(unittest.TestCase):
             page.locator('#action-setup-submit').click()
             expect(page.locator('#action-sequence .sequence-item')).to_have_count(1)
             page.locator('#action-devices [data-layout-key="0000000000000002"]').click()
-            page.locator('#module-control-map [data-control="dial"]').click()
+            page.locator('#module-control-map [data-control="0"]').click()
             page.locator('[data-input-key="0:singleClick"]').click()
             page.locator('[data-action-type="pc-action"]').click()
             page.locator('#action-choice').select_option(label='Editor')
             page.locator('#action-setup-submit').click()
             expect(page.locator('#action-sequence .sequence-item')).to_contain_text('Editor')
-            first.click();page.locator('#module-control-map [data-control="dial"]').click();page.locator('[data-input-key="0:longPress"]').click()
+            first.click();page.locator('#module-control-map [data-control="0"]').click();page.locator('[data-input-key="0:longPress"]').click()
             page.locator('[data-action-type="core-app"]').click()
             page.locator('#action-choice').select_option(label='Launch Calculator')
             page.locator('#action-setup-submit').click()
@@ -299,13 +299,13 @@ class ActionWizardTests(unittest.TestCase):
             page.locator('#edit-profile').select_option('1')
             expect(page.locator('#action-config')).not_to_be_visible()
             page.locator('#action-devices [data-layout-key="0000000000000001"]').click()
-            page.locator('#module-control-map [data-control="dial"]').click()
+            page.locator('#module-control-map [data-control="0"]').click()
             expect(page.locator('#action-step-type')).not_to_be_visible()
 
     def test_delay_is_visible_on_drop_and_keeps_unit_in_saved_sequence(self):
         with sync_playwright() as pw, self.workspace(pw,empty=True) as (page,host,*_):
             page.locator('#action-devices [data-layout-key="0000000000000001"]').click()
-            page.locator('#module-control-map [data-control="dial"]').click()
+            page.locator('#module-control-map [data-control="0"]').click()
             page.locator('[data-input-key="0:singleClick"]').click()
             sequence = page.locator('#action-sequence')
             page.locator('[data-action-type="delay"]').drag_to(sequence.locator('.action-drop-hint'))
@@ -328,7 +328,7 @@ class ActionWizardTests(unittest.TestCase):
         with sync_playwright() as pw, self.workspace(pw,empty=True) as (page,host,root,program,picker,legacy):
             before=page.request.get('http://'+host+'/api/editor',headers={'X-Studio-Token':server.SESSION_TOKEN}).json()['draft']['profiles']
             page.locator('#action-devices [data-layout-key="0000000000000001"]').click()
-            page.locator('#module-control-map [data-control="dial"]').click()
+            page.locator('#module-control-map [data-control="0"]').click()
             page.locator('[data-input-key="0:singleClick"]').click()
             for kind in ['pc-action','core-app']:
                 page.locator(f'[data-action-type="{kind}"]').click()

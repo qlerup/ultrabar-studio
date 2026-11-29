@@ -1253,38 +1253,38 @@
   }
   window.addEventListener('studio-hardware-changed',()=>{if(mode==='actions'&&!$('editor-content').hidden)renderActionDevices();});
   new ResizeObserver(()=>centerHardware($('action-devices'))).observe($('action-devices'));
+  function dotButtonName(key){return Number(key)===0?'Long button':'Button '+(Number(key)-1);}
   function moduleInputs(m){
     const choices=[];if(!m)return choices;
     const add=(key,label,hint)=>choices.push({key,label,hint});
     if(m.productId==='SENSE_CUBE'){for(let i=0;i<5;i++)add('sense:'+i,'Tap event '+(i+1),'Use this configured tap event.');}
     else{
-      const slots=m.productId==='DOT_KEY'?[2,3]:m.productId==='KNOB_KEY'?[0]:[...new Set([101,...(Array.isArray(m.config)?m.config.map(c=>c.keyCode):[])])];
+      const slots=m.productId==='DOT_KEY'?[2,3,0]:m.productId==='KNOB_KEY'?[0]:[...new Set([101,...(Array.isArray(m.config)?m.config.map(c=>c.keyCode):[])])];
       for(const key of slots)for(const [kind,label,hint] of [['singleClick','Single press','Press once.'],['doubleClick','Double press','Press twice quickly.'],['longPress','Long press','Press and hold.']]){
-        const prefix=m.productId==='DOT_KEY'?'Button '+(key-1)+' / ':m.productId==='VIVO_CUBE'?'Screen button '+key+' / ':'';
+        const prefix=m.productId==='DOT_KEY'?dotButtonName(key)+' / ':m.productId==='VIVO_CUBE'?'Screen button '+key+' / ':'';
         add(key+':'+kind,prefix+label,hint);
       }
       if(m.productId==='KNOB_KEY'){add('knob:clockwise','Turn clockwise','Turn the dial to the right.');add('knob:counterclockwise','Turn counterclockwise','Turn the dial to the left.');}
     }
     return choices;
   }
-  function controlFor(module,gesture){
-    if(module.productId==='KNOB_KEY')return 'dial';
+  function controlFor(gesture){
     return gesture.key.split(':')[0];
   }
   function renderControlMap(module){
     const map=$('module-control-map'),focused=map.contains(document.activeElement)?document.activeElement.dataset.control:null;
     map.replaceChildren();
     if(!module)return;
-    const type=module.productId,controls=[...new Set(inputChoices.map(item=>controlFor(module,item)))];
+    const type=module.productId,controls=[...new Set(inputChoices.map(controlFor))];
     if(!controls.includes(selectedControl))selectedControl='';
     const face=el('div','control-map-face map-'+type.toLowerCase());
     for(const [i,id] of controls.entries()){
-      const label=type==='DOT_KEY'?'Button '+(Number(id)-1):type==='KNOB_KEY'?'Dial':type==='SENSE_CUBE'?'Tap sensor':'Screen button '+id;
+      const label=type==='DOT_KEY'?dotButtonName(id):type==='KNOB_KEY'?(id==='knob'?'Dial':'Button'):type==='SENSE_CUBE'?'Tap sensor':'Screen button '+id;
       const key=button('',()=>{
         if(working||actionSaving||selectedControl===id)return;
         selectedControl=id;inputKey='';resetActionComposer();renderModules();
       },'map-control');
-      key.dataset.control=id;key.setAttribute('aria-label',label);key.title=label;
+      key.dataset.control=id;key.setAttribute('aria-label',label);if(type!=='VIVO_CUBE')key.title=label;
       key.setAttribute('aria-pressed',String(selectedControl===id));
       if(type==='VIVO_CUBE'&&controls.length===1){
         const record=draft.vivo_screens?.[module.serialNo];
@@ -1294,10 +1294,10 @@
           else img.src=src;
         }
       }
-      key.append(el('span','map-control-label',type==='DOT_KEY'?String(i+1):label));face.append(key);
+      if(type!=='VIVO_CUBE'||controls.length>1)key.append(el('span','map-control-label',type==='DOT_KEY'&&id!=='0'?String(i+1):label));
+      face.append(key);
       if(selectedControl===id)$('action-step-input-title').textContent=label+' gestures';
     }
-    if(type==='DOT_KEY')face.append(el('span','map-slider'));
     map.append(face);$('control-map-prompt').hidden=!!selectedControl;
     if(!selectedControl)$('action-step-input-title').textContent='Choose a press or gesture';
     if(focused)[...face.querySelectorAll('button')].find(b=>b.dataset.control===focused)?.focus({preventScroll:true});
@@ -1362,7 +1362,7 @@
     $('action-vivo-help').hidden=m?.productId!=='VIVO_CUBE';
     renderVivoScreen(m);
     const box=$('action-input-choices'),focused=box.contains(document.activeElement)?document.activeElement.dataset.inputKey:null;box.replaceChildren();
-    for(const item of inputChoices.filter(choice=>controlFor(m,choice)===selectedControl)){
+    for(const item of inputChoices.filter(choice=>controlFor(choice)===selectedControl)){
       const b=button('',()=>{if(working||actionSaving)return;inputKey=item.key;resetActionComposer();renderModules();});
       b.dataset.inputKey=item.key;b.setAttribute('aria-label',item.label);b.setAttribute('aria-pressed',String(inputKey===item.key));
       b.append(el('strong','',item.label.split(' / ').pop()),el('span','',item.hint));box.append(b);

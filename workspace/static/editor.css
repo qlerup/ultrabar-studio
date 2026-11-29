@@ -214,8 +214,10 @@ body.editing>.sidebar~main>.heading,body.editing .connect-panel,body.editing #di
 .control-map-face button.map-control:focus-visible{outline:3px solid white;outline-offset:3px}
 .map-dot_key{grid-template:1fr 1fr / 1fr 1fr;gap:10px}
 .map-dot_key .map-control{grid-column:1;border-radius:50%}
-.map-slider{grid-column:2;grid-row:1 / 3;border-radius:32px;background:#879497}
-.map-knob_key button.map-control{border-radius:50%;background:radial-gradient(circle,#b6c3c4 0 36%,#616e72 37% 39%,#a4b1b3 40% 59%,#7a878b 60%);color:#162226}
+.map-dot_key button[data-control="0"]{grid-column:2;grid-row:1 / 3;border-radius:32px;background:#879497}
+.map-knob_key button.map-control{grid-area:1/1;border-radius:50%}
+.map-knob_key [data-control="knob"] .map-control-label{position:absolute;top:4%;left:0;width:100%}
+.map-knob_key button[data-control="0"]{place-self:center;width:55%;height:55%;z-index:1;border-color:#435155}
 .map-sense_cube button.map-control{border-radius:10px;background:linear-gradient(90deg,#12191d 0 66%,#364349 66%);color:#edf3f3}
 .map-vivo_cube{gap:3px;overflow:auto}.map-vivo_cube button.map-control{background:#11181c;border-radius:12px;color:white}
 .map-vivo_cube .map-control-label{position:relative;background:#10151de5;padding:2px 5px;border-radius:4px}
