@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.66 Windows
+# UltraBar Studio — 0.52.67 Windows
+
+## 0.52.67 update
+
+The blind percentage fades in below the shade while dragging and fades out two seconds after release. A single tap shows Opening and a double tap shows Closing. Light toggles briefly show Turning on or Turning off below the bulb.
 
 ## 0.52.66 update
 

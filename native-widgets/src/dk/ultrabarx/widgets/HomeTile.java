@@ -24,6 +24,10 @@ final class HomeTile {
             canvas.save();canvas.scale(view.getWidth()/240f,view.getHeight()/180f);
             blind(canvas,view,coverBackground,foreground,accent);canvas.restore();return;
         }
+        if(entity!=null && "light".equals(entity.optString("domain"))){
+            canvas.save();canvas.scale(view.getWidth()/240f,view.getHeight()/180f);
+            drawCaption(canvas,view,tapCaption,foreground);canvas.restore();
+        }
         if(pulseBox==null || packageFrame==null)return;
         float progress=(android.os.SystemClock.uptimeMillis()-pulseStart)/260f;
         if(progress>=1){pulseBox=null;return;}
@@ -93,7 +97,7 @@ final class HomeTile {
         c.restore();
         int baseline=adjustable?48:159;
         String caption=on?"On":known?"Off":"unknown".equals(state)?"Unknown":"Offline";
-        label(c,caption,adjustable?60:18,baseline,small?26:adjustable?19:23,foreground);
+        if(!known)label(c,caption,adjustable?60:18,baseline,small?26:adjustable?19:23,foreground);
         if(known && has("toggle")){
             line(c,180,baseline-7,212,baseline-7,on?accent:0xff45555c,20);
             circle(c,on?212:180,baseline-7,7,on?0xff182730:0xffd3dadd,255);
@@ -102,7 +106,7 @@ final class HomeTile {
     void draw(Canvas c,View view,String id,JSONObject spec,boolean fresh){
         JSONObject next=fresh?spec.optJSONObject("haState"):null;
         if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id"))) {
-            dragging=false;armed=false;
+            dragging=false;armed=false;fadeStart=fadeOutAt=-1;
         }
         widget=id;entity=next;packageFrame=null;held=null;
         c.save();c.scale(view.getWidth()/240f,view.getHeight()/180f);
@@ -129,16 +133,17 @@ final class HomeTile {
                 rect(c,12,84,228,99,TRACK);rect(c,12,84,12+2.16f*percent,99,accent);
             }
             if(has("set_color")){
-                label(c,"Colour",12,118,13,foreground);
-                for(int x=12;x<228;x+=3)rect(c,x,124,x+3,143,Color.HSVToColor(new float[]{(x-12)*360/216f,1,1}));
+                label(c,"Colour",12,110,13,foreground);
+                for(int x=12;x<228;x+=3)rect(c,x,113,x+3,126,Color.HSVToColor(new float[]{(x-12)*360/216f,1,1}));
                 JSONArray rgb=attributes().optJSONArray("rgb_color");
-                if(rgb!=null&&rgb.length()==3)rect(c,76,107,95,119,Color.rgb(rgb.optInt(0),rgb.optInt(1),rgb.optInt(2)));
+                if(rgb!=null&&rgb.length()==3)rect(c,76,100,95,111,Color.rgb(rgb.optInt(0),rgb.optInt(1),rgb.optInt(2)));
             }
             if(has("set_temperature")){
-                rect(c,12,151,228,175,TRACK);
-                label(c,"Warm     "+attributes().optInt("color_temp_kelvin")+" K     Cool",18,168,13,foreground);
+                rect(c,12,130,228,152,TRACK);
+                label(c,"Warm     "+attributes().optInt("color_temp_kelvin")+" K     Cool",18,146,13,foreground);
             }
         }
+        if(lamp)drawCaption(c,view,tapCaption,foreground);
         c.restore();
     }
     private static synchronized void send(String widget,String entity,JSONObject command){
@@ -151,7 +156,7 @@ final class HomeTile {
     void bindFrame(String id, JSONObject spec, JSONObject frame, boolean fresh){
         JSONObject next=fresh?spec.optJSONObject("haState"):null;
         if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id"))){held=null;pulseBox=null;}
-        if(next==null||!id.equals(widget)||entity==null||!next.optString("entity_id").equals(entity.optString("entity_id"))){armed=false;dragging=false;waitForReport=0;}
+        if(next==null||!id.equals(widget)||entity==null||!next.optString("entity_id").equals(entity.optString("entity_id"))){armed=false;dragging=false;waitForReport=0;fadeStart=fadeOutAt=-1;}
         coverBackground=Color.parseColor(spec.optString("background","#192325"));
         foreground=Color.parseColor(spec.optString("textColor","#eef6f2"));accent=Color.parseColor(spec.optString("accent","#94d9bb"));
         entity=next;widget=id;packageFrame=frame;
@@ -203,11 +208,19 @@ final class HomeTile {
                     cmd.put("rgb_color",new JSONArray().put(Color.red(rgb)).put(Color.green(rgb)).put(Color.blue(rgb)));break;
                 default:return false;
             }
-            if(has(action))send(widget,entity.optString("entity_id"),cmd.put("action",action));
+            sendAction(view,action,cmd);
         }catch(org.json.JSONException ignored){}
         return true;
     }
     private long waitForReport;
+    private static final int FADE_IN_MS=150, HOLD_MS=2000, FADE_OUT_MS=240;
+    private long fadeStart=-1, fadeOutAt=-1;
+    private String tapCaption;
+    private float readingOpacity(long now){
+        if(fadeStart<0)return 0;
+        float opacity=Math.min(1f,(now-fadeStart)/(float)FADE_IN_MS);
+        return fadeOutAt<0?opacity:opacity*Math.max(0f,1f-Math.max(0L,now-fadeOutAt)/(float)FADE_OUT_MS);
+    }
     private int requestedPosition;
     private void blind(Canvas c,View view,int background,int fg,int tint){
         String state=entity.optString("state");
@@ -225,11 +238,7 @@ final class HomeTile {
             for(float row=43;row<end-1;row+=9)line(c,20,row,220,row,TRACK,1);
             rect(c,16,end,224,end+3,fg);
         }
-        String reading=percent<0 || (!dragging && !waiting && actual<0 && !"closed".equals(state))?"—":percent+"%";
-        rect(c,93,73,147,98,0xff263944);
-        paint.setTextAlign(Paint.Align.CENTER);
-        label(c,reading,120,91,17,Color.WHITE);
-        paint.setTextAlign(Paint.Align.LEFT);
+        if(valid)drawCaption(c,view,tapCaption!=null?tapCaption:percent>=0?percent+"%":null,fg);
         if(has("stop_cover"))label(c,"Stop",180,165,15,fg);
         if(waiting)view.postInvalidateDelayed(Math.max(1,waitForReport-android.os.SystemClock.uptimeMillis()));
     }
@@ -241,7 +250,7 @@ final class HomeTile {
     private boolean secondTap,stopPress;
     void resetGesture(View view){
         if(pendingTap!=null)view.removeCallbacks(pendingTap);
-        pendingTap=null;armed=false;dragging=false;waitForReport=0;
+        pendingTap=null;armed=false;dragging=false;waitForReport=0;fadeStart=fadeOutAt=-1;
         gestureWidget=null;gestureEntity=null;
     }
     private boolean sameCover(String id,String card) {
@@ -259,6 +268,40 @@ final class HomeTile {
     private void coverEndpoint(boolean open) {
         String action=open?"open_cover":"close_cover";
         coverCommand(has(action)?action:"set_cover_position",open?100:0);
+    }
+    private void drawCaption(Canvas c,View view,String text,int color){
+        if(text==null || fadeStart<0)return;
+        long now=android.os.SystemClock.uptimeMillis();
+        float opacity=readingOpacity(now);
+        if(opacity>0){
+            paint.setTextAlign(Paint.Align.CENTER);
+            label(c,text,120,169,16,(color&0x00ffffff)|(Math.round(255*opacity)<<24));
+            paint.setTextAlign(Paint.Align.LEFT);
+        }
+        if(now<fadeStart+FADE_IN_MS || fadeOutAt>=0 && now>=fadeOutAt && now<fadeOutAt+FADE_OUT_MS)
+            view.postInvalidateOnAnimation();
+        else if(fadeOutAt>now)view.postInvalidateDelayed(fadeOutAt-now);
+    }
+    private void showTapCaption(View view,String caption){
+        long now=android.os.SystemClock.uptimeMillis();
+        fadeStart=now-Math.round(FADE_IN_MS*readingOpacity(now));
+        fadeOutAt=now+HOLD_MS;
+        tapCaption=caption;
+        view.invalidate();
+    }
+    private void sendAction(View view,String action,JSONObject cmd) throws org.json.JSONException{
+        if(!has(action))return;
+        send(widget,entity.optString("entity_id"),cmd.put("action",action));
+        if("light".equals(entity.optString("domain")) && "toggle".equals(action)){
+            String state=entity.optString("state");
+            if("on".equals(state)||"off".equals(state))
+                showTapCaption(view,"on".equals(state)?"Turning off":"Turning on");
+        }
+    }
+    private void tapCover(View view,boolean open){
+        if(!has(open?"open_cover":"close_cover") && !has("set_cover_position"))return;
+        coverEndpoint(open);
+        showTapCaption(view,open?"Opening":"Closing");
     }
     private boolean stopAt(View view,float x,float y) {
         if(!has("stop_cover"))return false;
@@ -296,9 +339,14 @@ final class HomeTile {
         float dx=x-startX,dy=y-startY;
         if(type==MotionEvent.ACTION_CANCEL||type==MotionEvent.ACTION_POINTER_DOWN||
                 (!dragging && Math.abs(dx)>slop && Math.abs(dx)>Math.abs(dy))){
-            armed=false;dragging=false;view.invalidate();return true;
+            armed=false;dragging=false;fadeStart=fadeOutAt=-1;view.invalidate();return true;
         }
-        if(Math.abs(dy)>slop)dragging=true;
+        if(!dragging && Math.abs(dy)>slop){
+            long now=android.os.SystemClock.uptimeMillis();
+            tapCaption=null;
+            fadeStart=now-Math.round(FADE_IN_MS*readingOpacity(now));fadeOutAt=-1;
+            dragging=true;
+        }
         if(dragging){
             view.getParent().requestDisallowInterceptTouchEvent(true);
             position=Math.max(0,Math.min(100,startPosition-dy*180f/view.getHeight()));view.invalidate();
@@ -306,6 +354,7 @@ final class HomeTile {
         if(type!=MotionEvent.ACTION_UP)return true;
         armed=false;
         if(dragging){
+            fadeOutAt=android.os.SystemClock.uptimeMillis()+HOLD_MS;
             dragging=false;
             if(has("set_cover_position")){
                 requestedPosition=Math.round(position);
@@ -315,11 +364,11 @@ final class HomeTile {
             else coverEndpoint(dy<0);
         }else if(stopPress)coverCommand("stop_cover",0);
         else if(event.getEventTime()-event.getDownTime()<android.view.ViewConfiguration.getLongPressTimeout()){
-            if(secondTap)coverEndpoint(false);
+            if(secondTap)tapCover(view,false);
             else {
                 tapX=x;tapY=y;lastTap=event.getEventTime();
                 String id=gestureEntity,card=gestureWidget;
-                pendingTap=()->{pendingTap=null;if(view.isShown()&&sameCover(id,card))coverEndpoint(true);};
+                pendingTap=()->{pendingTap=null;if(view.isShown()&&sameCover(id,card))tapCover(view,true);};
                 view.postDelayed(pendingTap,android.view.ViewConfiguration.getDoubleTapTimeout());
             }
         }
@@ -345,16 +394,16 @@ final class HomeTile {
         try{
             if(y>=62&&y<=102&&has("set_brightness")){
                 action="set_brightness";cmd.put("brightness_pct",Math.round(fraction*100));
-            }else if(y>102&&y<=147&&has("set_color")){
+            }else if(y>102&&y<=128&&has("set_color")){
                 action="set_color";int rgb=Color.HSVToColor(new float[]{fraction*359,1,1});
                 cmd.put("rgb_color",new JSONArray().put(Color.red(rgb)).put(Color.green(rgb)).put(Color.blue(rgb)));
-            }else if(y>147&&has("set_temperature")){
+            }else if(y>128&&y<=154&&has("set_temperature")){
                 int min=attributes().optInt("min_color_temp_kelvin"),max=attributes().optInt("max_color_temp_kelvin");
                 action="set_temperature";cmd.put("color_temp_kelvin",min+Math.round(fraction*(max-min)));
             }else if(y<62||!(has("set_color")||has("set_temperature")||has("set_brightness"))){
                 action=has("toggle")?"toggle":has("press")?"press":"turn_on";
             }
-            if(has(action))send(widget,entity.optString("entity_id"),cmd.put("action",action));
+            sendAction(view,action,cmd);
         }catch(org.json.JSONException ignored){}
         return true;
     }
