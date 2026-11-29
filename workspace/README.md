@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.67 Windows
+# UltraBar Studio — 0.52.68 Windows
+
+## 0.52.68 update
+
+The default VivoCube screen shows qlerup, UltraBarX and Studio on three lines. Pressing an unassigned default button shows No Actions.
 
 ## 0.52.67 update
 

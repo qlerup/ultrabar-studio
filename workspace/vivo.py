@@ -55,9 +55,12 @@ def picture_canvas(raw):
 def picture_png(raw):
     output=io.BytesIO();picture_canvas(raw).save(output,format='PNG');return output.getvalue()
 
-def build_package(raw,button=101):
+STATIC = Path(__file__).parent/'static'
+
+def build_package(raw,button=101,pressed=None):
     canvas=picture_canvas(raw)
-    files={'config.json':json.dumps(configuration(button),separators=(',',':')).encode(),f'com_res{button}/default.bin':image_bytes(canvas),f'com_res{button}/pressed.bin':image_bytes(ImageEnhance.Brightness(canvas).enhance(.7))}
+    pressed_canvas=picture_canvas(pressed) if pressed is not None else ImageEnhance.Brightness(canvas).enhance(.7)
+    files={'config.json':json.dumps(configuration(button),separators=(',',':')).encode(),f'com_res{button}/default.bin':image_bytes(canvas),f'com_res{button}/pressed.bin':image_bytes(pressed_canvas)}
     result=io.BytesIO()
     with tarfile.open(fileobj=result,mode='w',format=tarfile.USTAR_FORMAT) as archive:
         for name,data in files.items():
@@ -104,22 +107,23 @@ def cached_package_matches(server,target,serial,raw):
     return False
 
 
-def has_saved_picture(server,target,serial,blank):
+def has_saved_picture(server,target,serial,replaceable):
     for name in dict.fromkeys((serial,serial.lower())):
         path=ARTWORK_DIR+'/'+name+'.tgz'
         size=server.adb('-s',target,'shell',f'if [ -f {path} ]; then stat -c %s {path}; else echo 0; fi')
         if size=='0':continue
-        if size!=str(len(blank)) or server.adb('-s',target,'exec-out','cat',path,binary=True)!=blank:return True
+        candidates=[data for data in replaceable if size==str(len(data))]
+        if not candidates or server.adb('-s',target,'exec-out','cat',path,binary=True) not in candidates:return True
     return False
 
 
 def artwork_inputs(profiles, screens):
-    # Explicit artwork owns its button. Editing that button's actions only changes the profile.
+    # The default pressed image depends on whether a profile assigns actions.
     auto_buttons = {}
     for profile in profiles:
         for module in profile['module']:
             serial = module['serialNo']
-            if module.get('productId') != 'VIVO_CUBE' or serial in screens:
+            if module.get('productId') != 'VIVO_CUBE' or (serial in screens and screens[serial].get('source')!='default'):
                 continue
             buttons = [slot['keyCode'] for slot in module['config']
                        if any((slot.get(kind) or {}).get('actions') for kind in ('singleClick','doubleClick','longPress'))]
@@ -148,7 +152,7 @@ def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lamb
     planned=dict(screens)
     for serial in sorted(set(registered) | set(buttons)):
         value=screens.get(serial)
-        if value and not value['clear']:continue
+        if value and not value['clear'] and value['source']!='default':continue
         active=buttons.get(serial,set())
         if serial not in endpoints:
             if active or value:raise EditError(UNREGISTERED)
@@ -162,8 +166,11 @@ def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lamb
             button=items[0]['id']
             if not 1<=button<=255 or active and button not in active:continue
             blank=build_package(None,button)
-            if has_saved_picture(server,target,serial,blank):continue
-        raw=(Path(__file__).parent/'static/vivo-default.png').read_bytes()
+            legacy=build_package(widget_images.normalize((STATIC/'vivo-legacy.png').read_bytes()),button)
+            default_raw=widget_images.normalize((STATIC/'vivo-default.png').read_bytes())
+            alternate=build_package(default_raw,button,(STATIC/'vivo-no-actions.png').read_bytes() if active else None)
+            if has_saved_picture(server,target,serial,(blank,legacy,alternate)):continue
+        raw=(STATIC/'vivo-default.png').read_bytes()
         image=widget_images.store_picture(server,raw,source='default')
         planned[serial]=dict(image=image['sha256'],clear=False,button=button,source='default')
         if serial in buttons:screens[serial]=planned[serial]
@@ -173,11 +180,13 @@ def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lamb
         if serial not in endpoints:raise EditError(UNREGISTERED)
         confirmed = (previous_screens is not None and previous_screens.get(serial) == value
                      and (endpoints[serial].get('extraConfig') or {}).get('dataConfig') == configuration(value['button']))
-        if confirmed and not check_cache:
+        default=value['source']=='default'
+        if confirmed and not check_cache and not default:
             continue
         try:raw=None if value['clear'] else widget_images.read_picture(server,value['image'])
         except (OSError,ValueError) as exc:raise EditError('Vivo picture is missing. Upload it again before Deploy.') from exc
-        package=build_package(raw,value['button'])
+        pressed=(STATIC/'vivo-no-actions.png').read_bytes() if default and not buttons.get(serial) else None
+        package=build_package(raw,value['button'],pressed)
         if confirmed and cached_package_matches(server,target,serial,package):continue
         packages[serial]=package
         extra=endpoints[serial].get('extraConfig') or {};extra['dataConfig']=configuration(value['button']);endpoints[serial]['extraConfig']=extra
