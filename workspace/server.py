@@ -28,6 +28,7 @@ app.config['MAX_CONTENT_LENGTH'] = 3*1024*1024
 app.config['ALLOWED_HOSTS'] = {'127.0.0.1:8741', 'localhost:8741'}
 SESSION_TOKEN = secrets.token_urlsafe(32)
 device_lock = threading.Lock()
+transport_lock = threading.Lock()
 connection = {'target': None, 'snapshot': None}
 discovery_lock = threading.Lock()
 pairing_lock = threading.Lock()
@@ -50,6 +51,26 @@ def adb(*args, binary=False, input_data=None, timeout=15):
         # Do not leak device file contents or command output into errors.
         raise DeviceError('Could not read the device. Check the connection and WiFi ADB.')
     return result.stdout if binary else result.stdout.decode('utf-8', errors='replace').strip()
+
+
+def connect_transport(target):
+    with transport_lock:
+        # adb connect can retain a stale offline TCP transport after sleep.
+        rows = [line.split() for line in adb('devices').splitlines()]
+        if [target, 'offline'] in rows:
+            adb('disconnect', target)
+        result = adb('connect', target)
+        if not result.lower().startswith(('connected to ', 'already connected to ')):
+            raise DeviceError('Could not connect. Check the Core IP address and WiFi ADB.')
+
+
+def connected_serial(target):
+    args = ('-s', target, 'shell', 'getprop', 'ro.serialno')
+    try:
+        return adb(*args) or target
+    except DeviceError:
+        connect_transport(target)
+        return adb(*args) or target
 
 
 def validate_target(value):
@@ -273,9 +294,7 @@ def connect():
     except ValueError:
         return jsonify(error='Enter a valid local IPv4 address and port.'), 400
     with device_lock:
-        result = adb('connect', target)
-        if 'connected to ' not in result.lower():
-            raise DeviceError('Connection refused. Enable WiFi ADB and check the port.')
+        connect_transport(target)
         snapshot = read_snapshot(target)
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         settings_file = DATA_DIR / 'preferences.json'
@@ -342,6 +361,8 @@ def hardware_status():
         target = connection['target']
         if not target:
             return jsonify(error='Connect to a device first.'), 409
+        if connected_serial(target) != connection['snapshot']['device_id']:
+            raise DeviceError('A different Core is at this address. Select it under Manage connection.')
         # Refresh metadata as well, so newly attached modules acquire their type.
         # No profile backup or profile reload is needed for status polling.
         raw = adb('-s', target, 'exec-out', 'cat', PREFERENCES, binary=True)

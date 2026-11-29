@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.57 Windows
+# UltraBar Studio — 0.52.58 Windows
+
+## 0.52.58 update
+
+Studio reconnects to the selected Core when WiFi ADB becomes reachable after sleep. PC Standby also recovers its tunnel when ADB retains an offline connection.
 
 ## 0.52.57 update
 

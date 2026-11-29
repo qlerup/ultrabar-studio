@@ -20,6 +20,7 @@ class StandbyTests(unittest.TestCase):
         self.target = '192.168.1.10:5555'
         self.context = SimpleNamespace(DATA_DIR=Path(folder.name), validate_target=server.validate_target,
                                        connection={}, DeviceError=server.DeviceError, adb=Mock())
+        self.context.connected_serial = lambda target: self.context.adb('-s', target, 'shell', 'getprop', 'ro.serialno')
         self.standby = pc_standby.Standby(self.context)
         self.addCleanup(self.standby.close)
         self.key = bytes(range(32))

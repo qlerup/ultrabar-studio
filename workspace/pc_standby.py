@@ -141,11 +141,7 @@ class Standby:
 
     def restore_route(self, target, device, key):
         adb = self.server.adb
-        try:
-            identity = adb('-s', target, 'shell', 'getprop', 'ro.serialno')
-        except self.server.DeviceError:
-            adb('connect', target)
-            identity = adb('-s', target, 'shell', 'getprop', 'ro.serialno')
+        identity = self.server.connected_serial(target)
         if identity != device:
             return
         digest = hashlib.sha256(bytes.fromhex(key)).hexdigest()

@@ -99,13 +99,32 @@ class StudioTests(unittest.TestCase):
         target, device_id = '10.10.0.181:5555', 'core-id'
         raw = b'<map><string name="app_data">{"profiles":[]}</string></map>'
         with patch.dict(server.connection, target=target, snapshot={'device_id': device_id}), \
-                patch.object(server, 'adb', side_effect=lambda *args, **kwargs: raw if kwargs.get('binary') else ''), \
+                patch.object(server, 'adb', side_effect=lambda *args, **kwargs: raw if kwargs.get('binary') else device_id), \
                 patch('hardware.read_online', return_value={}), patch('bridge.read_token'), \
                 patch.object(server.module_discovery, 'start') as start:
             self.assertEqual(self.client.get('/api/hardware', headers=self.headers).status_code, 200)
             start.assert_not_called()
             self.assertEqual(self.client.post('/api/modules/scan', headers=self.headers).status_code, 200)
             start.assert_called_once_with((device_id, target), target, server.adb, server.ROOT)
+
+    def test_wake_recovers_missing_and_offline_transports(self):
+        target = '10.10.0.181:5555'
+        for state in ('', 'offline'):
+            with self.subTest(state=state):
+                rows = 'other:5555\toffline\n' + (target + '\t' + state if state else '')
+                responses = [server.DeviceError(), rows] + ([''] if state else [])
+                responses += ['connected to ' + target, 'original-core']
+                with patch.object(server, 'adb', side_effect=responses) as adb:
+                    self.assertEqual(server.connected_serial(target), 'original-core')
+                    attempts = [c.args for c in adb.call_args_list]
+                    self.assertEqual(('disconnect', target) in attempts, bool(state))
+                    self.assertNotIn(('disconnect', 'other:5555'), attempts)
+                    self.assertIn(('connect', target), attempts)
+
+    def test_poll_rejects_changed_core_before_reading_profiles(self):
+        with patch.dict(server.connection, target='10.10.0.181:5555', snapshot={'device_id': 'original'}), patch.object(server, 'adb', return_value='another') as adb:
+            self.assertEqual(self.client.get('/api/hardware', headers=self.headers).status_code, 502)
+            self.assertEqual(adb.call_count, 1)
 
     def test_layout_is_local_persistent_and_independent_of_ip(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(server, 'DATA_DIR', Path(folder)), patch.dict(server.connection, {'snapshot': {'device_id': 'core-serial'}, 'target': '10.10.0.181:5555'}), patch.object(server, 'adb') as adb:
