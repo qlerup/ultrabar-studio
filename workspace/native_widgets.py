@@ -404,7 +404,7 @@ class NativeWidgets:
                             offline={'name':printers.get(spec.get('printerId'),{}).get('name') or title,'connection':'Offline'}
                             offline['model']=printers.get(spec.get('printerId'),{}).get('model','')
                             for size in layout:
-                                spec['_scene'][size+'Offline']=widget_scene.make(layout,size,spec,{},offline,title,stamp)
+                                spec['_scene'][size+'Offline']=widget_scene.make(layout,size,dict(spec,haState=None) if spec.get('kind')=='homeassistant' else spec,{},offline,title,stamp)
                     scene_images=widget_scene.compact_frames(widgets)
                     state = dict(sequence=uuid.uuid4().hex, widgets=widgets, metrics=metrics,
                                  printers=printers, printerImages=images, sceneImages=scene_images)

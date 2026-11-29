@@ -748,6 +748,11 @@
   }
   function renderNativePreview(w,card){
     const spec=nativeSpec(w);card.classList.add('native-preview');card.style.backgroundColor=w.bgColor||'#192325';card.style.color=spec.textColor||'#eef6f2';card.style.setProperty('--widget-accent',spec.accent);
+    const installed=studioBinding(spec);
+    if(spec.kind==='homeassistant' && installed?.descriptor.layout){
+      window.widgetScene.preview(card,w.name,{...spec,background:w.bgColor,haState:homeRow(spec)||null},isSmall(w)?'small':'large',api,installed.version);
+      return;
+    }
     if(spec.kind==='homeassistant'){
       const row=homeRow(spec);
       const title=homeTitle(w,spec,row);
@@ -759,7 +764,6 @@
       }
       return;
     }
-    const installed=studioBinding(spec);
     if(installed?.descriptor.layout){
       window.widgetScene.preview(card,w.name,{...spec,background:w.bgColor},isSmall(w)?'small':'large',api,installed.version);
       return;
@@ -1069,7 +1073,7 @@
     if(backgroundIndex!==-1){renderBackgroundProperties($('widget-properties'));return;}
     const panel=$('widget-properties');panel.replaceChildren(el('h3','','Widget settings'));const w=current().homeData[widgetIndex];if(!w){panel.append(el('p','muted','Select a card to edit it.'));return;}
     const spec=nativeSpec(w),shortcut=pcWidgetSpec(w);
-    const packagePanel=spec&&studioBinding(spec)?.descriptor.api===2;
+    const packagePanel=spec&&spec.kind!=='homeassistant'&&studioBinding(spec)?.descriptor.api===2;
     panel.append(el('span','badge',spec?'Studio widget':shortcut?(shortcut.kind==='url'?'Website':'PC app'):w.type));
     if(spec?.kind==='homeassistant'){
       const nameField=field('Display name',homeTitle(w,spec,homeRow(spec)),v=>change(()=>{

@@ -35,6 +35,7 @@ def rounded_mask(width, height, radius):
 def paint(nodes, data, width, height, background):
     image=Image.new('RGB',(width,height),background)
     draw=ImageDraw.Draw(image)
+    controls=[]
     def tint(name,ctx,default):
         if name.startswith('@'):
             name=value(ctx,name[1:])
@@ -61,7 +62,9 @@ def paint(nodes, data, width, height, background):
             ink=tint(n.get('color','$textColor'),ctx,'#eff6fa')
             radius=n.get('radius',0)
             bounds=(x,y,x+w-1,y+h-1)
-            if op=='rect':
+            if op=='control':
+                controls.append(dict(action=n['action'],box=[x,y,w,h]))
+            elif op=='rect':
                 if radius:
                     image.paste(ink, (x, y, x + w, y + h), rounded_mask(w, h, radius))
                 else:
@@ -91,6 +94,10 @@ def paint(nodes, data, width, height, background):
                 draw.rounded_rectangle(bounds,radius=radius,fill=tint(n.get('track','#344143'),ctx,'#344143'))
                 amount=value(ctx,n['source'])
                 if isinstance(amount,(int,float)) and math.isfinite(amount):
+                    if n.get('vertical'):
+                        length=round(h*max(0,min(100,amount))/100)
+                        if length:draw.rounded_rectangle((x,y,x+w-1,y+length-1),radius=radius,fill=ink)
+                        continue
                     length=round(w*max(0,min(100,amount))/100)
                     if length:draw.rounded_rectangle((x,y,x+length-1,y+h-1),radius=radius,fill=ink)
             elif op=='group':
@@ -113,4 +120,4 @@ def paint(nodes, data, width, height, background):
                     ch=round((h+gap)*(row+1)/rows)-dy-gap
                     if cw>0 and ch>0:render(n['children'],dict(ctx,item=item),x+dx,y+dy,cw,ch)
     render(nodes,data,0,0,width,height)
-    return dict(width=width,height=height,png=encoded(image),layers=[])
+    return dict(width=width,height=height,png=encoded(image),layers=[],**({'controls':controls} if controls else {}))

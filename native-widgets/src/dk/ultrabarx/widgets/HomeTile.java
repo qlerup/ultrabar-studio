@@ -82,7 +82,7 @@ final class HomeTile {
         if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id"))) {
             dragging=false;armed=false;
         }
-        widget=id;entity=next;
+        widget=id;entity=next;packageFrame=null;held=null;
         c.save();c.scale(view.getWidth()/240f,view.getHeight()/180f);
         c.drawColor(Color.parseColor(spec.optString("background","#192325")));
         foreground=Color.parseColor(spec.optString("textColor","#eef6f2"));accent=Color.parseColor(spec.optString("accent","#94d9bb"));
@@ -131,7 +131,65 @@ final class HomeTile {
                     .put("createdAt",System.currentTimeMillis()).put("command",command));
         }catch(org.json.JSONException ignored){}
     }
+    private JSONObject packageFrame, held;
+    void bindFrame(String id, JSONObject spec, JSONObject frame, boolean fresh){
+        JSONObject next=fresh?spec.optJSONObject("haState"):null;
+        if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id")))held=null;
+        entity=next;widget=id;packageFrame=frame;
+    }
+    private static float clamp(float value){return Math.max(0,Math.min(1,value));}
+    private boolean packageTouch(View view,MotionEvent event){
+        JSONArray regions=packageFrame.optJSONArray("controls");
+        if(entity==null || regions==null){held=null;return false;}
+        float x=event.getX()*packageFrame.optInt("width")/view.getWidth();
+        float y=event.getY()*packageFrame.optInt("height")/view.getHeight();
+        int type=event.getActionMasked();
+        if(type==MotionEvent.ACTION_DOWN){
+            held=null;
+            for(int i=regions.length()-1;i>=0;i--){
+                JSONObject region=regions.optJSONObject(i);JSONArray b=region.optJSONArray("box");
+                if(x>=b.optInt(0)&&y>=b.optInt(1)&&x<b.optInt(0)+b.optInt(2)&&y<b.optInt(1)+b.optInt(3)){
+                    held=region;down=y;
+                    String a=region.optString("action");
+                    if("cover".equals(a)||"brightness".equals(a)||"hue".equals(a)||"temperature".equals(a))
+                        view.getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                }
+            }
+            return false;
+        }
+        if(held==null)return false;
+        if(type==MotionEvent.ACTION_CANCEL){held=null;return true;}
+        if(type!=MotionEvent.ACTION_UP)return true;
+        JSONObject region=held;held=null;
+        JSONArray b=region.optJSONArray("box");
+        float fx=clamp((x-b.optInt(0))/b.optInt(2)),fy=clamp((y-b.optInt(1))/b.optInt(3));
+        JSONObject cmd=new JSONObject();String action;
+        try{
+            switch(region.optString("action")){
+                case "power":action="toggle";break;
+                case "activate":action="turn_on";break;
+                case "press":action="press";break;
+                case "stop":action="stop_cover";break;
+                case "brightness":action="set_brightness";cmd.put("brightness_pct",Math.round(fx*100));break;
+                case "temperature":
+                    action="set_temperature";int min=attributes().optInt("min_color_temp_kelvin"),max=attributes().optInt("max_color_temp_kelvin");
+                    cmd.put("color_temp_kelvin",min+Math.round(fx*(max-min)));break;
+                case "hue":
+                    action="set_color";int rgb=Color.HSVToColor(new float[]{fx*359,1,1});
+                    cmd.put("rgb_color",new JSONArray().put(Color.red(rgb)).put(Color.green(rgb)).put(Color.blue(rgb)));break;
+                case "cover":
+                    if(Math.abs(y-down)<b.optInt(3)*.04f)return true;
+                    if(has("set_cover_position")){action="set_cover_position";cmd.put("position",Math.round((1-fy)*100));}
+                    else action=y<down?"open_cover":"close_cover";break;
+                default:return false;
+            }
+            if(has(action))send(widget,entity.optString("entity_id"),cmd.put("action",action));
+        }catch(org.json.JSONException ignored){}
+        return true;
+    }
     boolean touch(View view, MotionEvent event){
+        if(packageFrame!=null)return packageTouch(view,event);
         if(entity==null)return false;
         float x=event.getX()*240/view.getWidth(),y=event.getY()*180/view.getHeight();
         boolean cover="cover".equals(entity.optString("domain"));

@@ -47,7 +47,21 @@ def percent(value):
 def readings(spec,metrics,printer,title,now,small):
     kind=spec.get('kind')
     out=dict(title=title)
-    if kind=='bambu':
+    if kind=='homeassistant':
+        row=spec.get('haState') or {}
+        attrs=row.get('attributes') or {}
+        actions=row.get('actions') or []
+        custom=spec.get('haCustomTitle',bool(title and title not in ('Home Assistant','Home Assistent Sync')))
+        name=title if custom else row.get('name') or spec.get('haEntityName') or spec.get('entityId') or title
+        state=row.get('state','unavailable')
+        rgb=attrs.get('rgb_color')
+        rgb_hex=('#%02x%02x%02x'%tuple(rgb)) if isinstance(rgb,(list,tuple)) and len(rgb)==3 and all(type(v) is int and 0<=v<=255 for v in rgb) else None
+        out.update(title=name,domain=row.get('domain') or spec.get('haDomain'),state=state,
+                   unit=row.get('unit_of_measurement') or '',on=state=='on',offline=not row or state=='unavailable',
+                   brightness=round((attrs.get('brightness') or 0)*100/255),rgb=rgb_hex,
+                   kelvin=attrs.get('color_temp_kelvin'),closedPercent=100-(attrs.get('current_position') if isinstance(attrs.get('current_position'),int) else 0 if state=='closed' else 100),
+                   controls={action:True for action in actions},adjustable=any(k in actions for k in ('set_color','set_temperature','set_brightness')))
+    elif kind=='bambu':
         p=printer
         live=bool(p.get('fresh'))
         status={'RUNNING':'Printing','PAUSE':'Paused','IDLE':'Ready','FINISH':'Complete','FAILED':'Stopped','PREPARE':'Preparing'}.get(p.get('gcode_state'),'Connected') if live else p.get('connection','Choose a printer')

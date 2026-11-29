@@ -235,6 +235,8 @@ def widget_package(raw):
 
 
 def require_widget_version(widgets,manifest):
+    if any(w.get('kind')=='homeassistant' and 'layout' in w.get('studio',{}) for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,57):
+        raise StoreError('Home Assistant package layouts require Studio 0.52.57+.')
     if any(w.get('kind')=='homeassistant' for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,54):
         raise StoreError('Home Assistant requires Studio 0.52.54+.')
     if any(preset.get('images') for w in widgets for preset in w.get('studio', {}).get('presentation', {}).get('presets', [])) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,24):
@@ -813,6 +815,9 @@ def register_store(server):
         if not layout or body['size'] not in layout:raise StoreError('Install a package with the requested layout.')
         studio_contract.apply_installed_settings({'preview':spec},records)
         stamp=time.time()
+        if spec.get('kind')=='homeassistant':
+            server.ha_bridge.attach({'preview':spec})
+            return jsonify(widget_scene.make(layout,body['size'],spec,{},{},str(body.get('title',''))[:100],stamp))
         metrics=server.companion.metrics.sample()
         printers=server.bambu.sample() if spec.get('kind')=='bambu' else {}
         printer=printers.get(spec.get('printerId'),{})

@@ -45,7 +45,7 @@ def validate(layout):
 # Expanded layouts use coordinates relative to their parent (0..1000).
 # Leaves can read only the data passed to the renderer. No expressions execute.
 PATH = re.compile(r'[a-zA-Z][a-zA-Z0-9_.]{0,95}')
-TYPES = {'text','rect','bar','grid','group','swatch'}
+TYPES = {'text','rect','bar','grid','group','swatch','control'}
 
 def validate_panel(items):
     budget = [128]
@@ -59,8 +59,12 @@ def validate_panel(items):
             op = node['op']
             allowed = {'op','box','when','equals','unless','oneOf','color','radius'}
             allowed.update({'text':{'text','size','bold','align','lookup','fallback','suffix'},
-                            'rect':set(),'swatch':{'size'},'bar':{'source','track'},'group':{'children'},
+                            'control':{'action'},'rect':set(),'swatch':{'size'},'bar':{'source','track','vertical'},'group':{'children'},
                             'grid':{'source','children','columns','rows','slots','key','gap'}}[op])
+            if op=='control' and node.get('action') not in ('power','press','activate','brightness','hue','temperature','cover','stop'):
+                raise ValueError('Unsupported entity control.')
+            if 'vertical' in node and type(node['vertical']) is not bool:
+                raise ValueError('Invalid bar orientation.')
             if set(node)-allowed:
                 raise ValueError('Unknown panel element property.')
             box=node.get('box')

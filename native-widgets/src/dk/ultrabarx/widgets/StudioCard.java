@@ -167,7 +167,7 @@ public final class StudioCard extends View {
         if(bambuSpec!=null)try{bambuSpec.put("_widgetId",widgetId);}catch(Exception ignored){}
         homeActive=spec!=null && "homeassistant".equals(spec.optString("kind"));
         setClickable(bambuSpec != null || homeActive);
-        if(homeActive){home.draw(c,this,widgetId,spec,received>0 && SystemClock.elapsedRealtime()-received<10000);return;}
+        if(homeActive && frames==null){home.draw(c,this,widgetId,spec,received>0 && SystemClock.elapsedRealtime()-received<10000);return;}
         boolean small = getHeight() < 160;
         if (getParent() instanceof View) {
             View parent = (View) getParent();
@@ -183,6 +183,7 @@ public final class StudioCard extends View {
             String size = small ? "small" : "large";
             boolean stale = received == 0 || SystemClock.elapsedRealtime()-received >= 10000;
             String frame = stale && scene.has(size+"Offline") ? size+"Offline" : size;
+            if(homeActive)home.bindFrame(widgetId,spec,scene.optJSONObject(frame),!stale);
             if (PackageScene.draw(this, c, scene.optJSONObject(frame), state.optJSONObject("sceneImages"))) return;
         }
         JSONObject presentation = spec == null ? null : spec.optJSONObject("_presentation");

@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.56 Windows
+# UltraBar Studio — 0.52.57 Windows
+
+## 0.52.57 update
+
+Home Assistant widget packages can define their own large and small layouts and touch regions. Studio and Core render the same installed package.
 
 ## 0.52.56 update
 
