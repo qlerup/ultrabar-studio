@@ -559,10 +559,14 @@ def register_editor(server):
                 remaining = {p.get('id') for p in profiles if isinstance(p, dict) and isinstance(p.get('id'), str)}
                 permitted.update(p['id'] for p in base if p['id'].startswith('studio_folder_') and p['id'] not in remaining)
             validate(profiles, base, permitted)
-            from sequences import scenes, steps
+            from sequences import LOCAL_TYPES, local_step, scenes, steps
             for scene in scenes(profiles):
                 if scene.get('_studioSequence') or any(isinstance(a,dict) and a.get('type')=='STUDIO_DELAY' for a in scene['actions']):
                     steps(scene['actions'], {a['id']:a for a in server.companion.actions() if a.get('device_id') == snapshot['device_id']})
+                else:
+                    for action in scene['actions']:
+                        if isinstance(action, dict) and action.get('type') in LOCAL_TYPES:
+                            local_step(action)
             draft['restored_profile_removals'] = sorted(permitted - {p['id'] for p in profiles})
             compact_profiles = validate_compact_profiles(body.get('compact_profiles', draft['compact_profiles']), profiles, server.store.records())
             candidate=dict(profiles=profiles,background_apps=body.get('background_apps',draft.get('background_apps',[])),app_settings=body.get('app_settings',draft.get('app_settings',{})))

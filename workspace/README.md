@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.70 Windows
+# UltraBar Studio — 0.52.71 Windows
+
+## 0.52.71 update
+
+Website actions stay with their gesture. Volume, Mute / unmute and Sound Control can target the PC or Core.
 
 ## 0.52.70 update
 

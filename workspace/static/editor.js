@@ -996,7 +996,7 @@
       state.error='';state.target=target.value;const context=[draft.device_id,current().id,w.id].join('|');actionSaving=true;busy=true;updateControls();submit.disabled=true;
       try{
         const image=await shortcutImage(state,spec.kind);
-        const data=await(await api('/api/pc/actions',{method:'POST',body:JSON.stringify({name:w.name||'PC shortcut',kind:spec.kind,target:state.target.trim(),device_id:draft.device_id})})).json();
+        const data=await(await api('/api/pc/actions',{method:'POST',body:JSON.stringify({name:w.name||'PC shortcut',source:'widget',kind:spec.kind,target:state.target.trim(),device_id:draft.device_id})})).json();
         if(context!==[draft?.device_id,current()?.id,current()?.homeData[widgetIndex]?.id].join('|'))throw new Error('The selected widget changed. Select it and apply the settings again.');
         pcActions=data.actions;pcWidgetForms.delete(w.id);
         change(()=>{w.param={output:10,payload:{action:'studioAction',params:{id:data.action.id,kind:spec.kind,imageSource:image.source}}};w.icon=image.icon;delete w._pcPending;});
@@ -1388,8 +1388,11 @@
     const text=String(id||'Core app').split('.').pop().replace(/[_-]/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2');
     return text.charAt(0).toUpperCase()+text.slice(1);
   }
-  function savedPcAction(a){return a.type==='PC_CONTROL'?pcActions.find(p=>p.id===a.values?.[0]?.value?.payload?.params?.id):null;}
+  const mediaOperations={volume:{up:'Volume up',down:'Volume down'},mute:{toggle:'Mute / unmute'},music:{playPause:'Play / pause',stop:'Stop',next:'Next track',previous:'Previous track'}};
+  function mediaType(action){return {STUDIO_VOLUME:'volume',STUDIO_MUTE:'mute',STUDIO_MUSIC:'music'}[action.type];}
+  function savedPcAction(a){if(a.type==='STUDIO_WEBSITE')return {...a,kind:'url'};return a.type==='PC_CONTROL'?pcActions.find(p=>p.id===a.values?.[0]?.value?.payload?.params?.id):null;}
   function actionName(a){
+    if(mediaType(a))return mediaOperations[mediaType(a)][a.operation];
     if(a.type==='STUDIO_DELAY')return 'Delay';
     if(a.type==='ACTIVITY')return 'Launch '+readableAppName(a.values?.[0]?.value);
     const saved=savedPcAction(a);if(saved)return saved.name;
@@ -1397,13 +1400,15 @@
     const label=a.name||payload?.action||a.type||'Action';
     return ({startApp:'Open PC program',PC_CONTROL:'PC action',PC_VOLUME:'Volume control',PC_MEDIA:'Media control'})[label]||label.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2');
   }
-  function actionDetail(a){if(a.type==='STUDIO_DELAY')return a.amount+' '+a.unit;const saved=savedPcAction(a);return saved?`${saved.kind==='url'?'Website':'PC program'} / ${saved.target}`:a.type==='ACTIVITY'?'Opens on CoreBAR':'Existing device action';}
+  function actionDetail(a){if(mediaType(a))return a.destination==='core'?'Core':'PC';if(a.type==='STUDIO_DELAY')return a.amount+' '+a.unit;const saved=savedPcAction(a);return saved?`${saved.kind==='url'?'Website':'PC program'} / ${saved.target}`:a.type==='ACTIVITY'?'Opens on CoreBAR':'Existing device action';}
   function pcParam(a){return {output:10,payload:{action:'studioAction',params:{id:a.id}}};}
   function pcAction(a){return {type:'PC_CONTROL',values:[{id:'1',value:pcParam(a)}]};}
   function actionLibrary(){
     const list=[...apps,...storePresets].filter(w=>w.type==='APPS').map(w=>({type:'ACTIVITY',id:'activity',values:[{id:'1',value:w.id}]}));list.push(...pcActions.map(pcAction));
     function walk(v){if(!v||typeof v!=='object')return;if(Array.isArray(v.actions))list.push(...v.actions);else Object.values(v).forEach(walk);}
-    draft.profiles.forEach(p=>walk(p.module));const seen=new Set();return list.filter(a=>{const key=JSON.stringify(a);if(seen.has(key))return false;seen.add(key);return true;});
+    draft.profiles.forEach(p=>walk(p.module));const seen=new Set();return list.filter(a=>{if(a.type==='STUDIO_WEBSITE'||mediaType(a))return false;
+      if(a.values?.[0]?.value?.payload?.action==='studioAction'){const saved=savedPcAction(a);if(!saved||saved.kind==='url')return false;}
+      const key=JSON.stringify(a);if(seen.has(key))return false;seen.add(key);return true;});
   }
   function resetActionComposer(){
     actionType='';editingActionIndex=null;insertActionIndex=null;actionChoiceItems=[];
@@ -1419,7 +1424,14 @@
     $('action-step-settings').hidden=!inputKey||!actionType;
     if(!actionType)return;
     const custom=actionType==='website'||actionType==='program';
-    $('action-target-fields').hidden=!custom;$('action-choice-field').hidden=custom||actionType==='delay';
+    const operations=mediaOperations[actionType];
+    $('action-media-fields').hidden=!operations;
+    if(operations){
+      const select=$('action-media-operation');
+      if(select.dataset.type!==actionType){select.replaceChildren();for(const [value,label] of Object.entries(operations))option(select,value,label);select.dataset.type=actionType;}
+      $('action-media-operation-field').hidden=actionType==='mute';
+    }
+    $('action-target-fields').hidden=!custom;$('action-choice-field').hidden=custom||!!operations||actionType==='delay';
     $('action-delay-fields').hidden=actionType!=='delay';$('action-delay-amount').disabled=actionType!=='delay';
     $('action-target').required=custom;$('action-choice').required=!custom;
     $('action-target').disabled=!custom;
@@ -1427,12 +1439,12 @@
     $('action-target-label').textContent=actionType==='website'?'Website URL':'Program on this PC';
     $('action-target').type=actionType==='website'?'url':'text';
     $('action-target').placeholder=actionType==='website'?'https://example.com':'C:\\Program Files\\App\\App.exe';
-    const labels={delay:'How long should Studio wait?',website:'Which website should open?',program:'Which program should open?', 'core-app':'Which Core app should open?', 'pc-action':'Which PC action should run?',existing:'Which existing action should run?'};
+    const labels={volume:'Adjust volume',mute:'Mute / unmute',music:'Control music playback',delay:'How long should Studio wait?',website:'Which website should open?',program:'Which program should open?', 'core-app':'Which Core app should open?', 'pc-action':'Which PC action should run?',existing:'Which existing action should run?'};
     $('action-step-settings-title').textContent=labels[actionType];
-    $('action-settings-help').textContent=actionType==='delay'?'Studio waits on this PC before running the next action. Keep Studio connected.':custom?(actionType==='website'?'Opens in your default PC browser. Keep Studio running on this PC.':'Choose an existing .exe file on this PC. Keep Studio running for this action to work.'):actionType==='core-app'?'The app opens on CoreBAR when you use this input.':'Choose an action already configured for this device. PC controls may require their original PC software.';
+    $('action-settings-help').textContent=operations?'Keep Studio connected to run this control.':actionType==='delay'?'Studio waits on this PC before running the next action. Keep Studio connected.':custom?(actionType==='website'?'Opens in your default PC browser. Keep Studio running on this PC.':'Choose an existing .exe file on this PC. Keep Studio running for this action to work.'):actionType==='core-app'?'The app opens on CoreBAR when you use this input.':'Choose an action already configured for this device. PC controls may require their original PC software.';
     $('action-setup-submit').textContent=editingActionIndex===null?'Add action':'Update action';
     $('action-choice-empty').hidden=true;$('action-setup-submit').disabled=actionSaving;
-    if(custom||actionType==='delay'){$('action-choice').disabled=true;return;}
+    if(custom||operations||actionType==='delay'){$('action-choice').disabled=true;return;}
     const select=$('action-choice'),previous=select.selectedOptions[0]?.dataset.identity;select.replaceChildren();
     if(actionType==='core-app'){
       const seen=new Set();actionChoiceItems=[...apps.filter(a=>a.type==='APPS').map(a=>({type:'ACTIVITY',id:'activity',values:[{id:'1',value:a.id}]})),...storePresets.filter(a=>a.type==='APPS').map(a=>({type:'ACTIVITY',id:'activity',values:[{id:'1',value:a.id}]})),...actionLibrary().filter(a=>a.type==='ACTIVITY')].filter(a=>{const id=a.values?.[0]?.value;if(!id||seen.has(id))return false;seen.add(id);return true;});
@@ -1458,10 +1470,10 @@
   function chooseActionType(type,index=null){
     if(working||actionSaving)return;
     resetActionComposer();insertActionIndex=index??(inputScene()?.actions?.length||0);actionType=type;renderActionLibrary();renderSequence();
-    (type==='delay'?$('action-delay-amount'):type==='website'||type==='program'?$('action-target'):$('action-choice')).focus();
+    (mediaOperations[type]?$('action-media-destination'):type==='delay'?$('action-delay-amount'):type==='website'||type==='program'?$('action-target'):$('action-choice')).focus();
   }
   function isStudioStep(step){
-    return step.type==='STUDIO_DELAY'||step.type==='ACTIVITY'||Boolean(savedPcAction(step));
+    return !!mediaType(step)||step.type==='STUDIO_DELAY'||step.type==='ACTIVITY'||Boolean(savedPcAction(step));
   }
   function updateSequenceMode(scene){
     if(scene.actions.length&&scene.actions.every(isStudioStep))scene._studioSequence=true;
@@ -1496,9 +1508,10 @@
   }
   function editAssignedAction(a,index){
     resetActionComposer();editingActionIndex=index;const saved=savedPcAction(a);
-    actionType=a.type==='STUDIO_DELAY'?'delay':a.type==='ACTIVITY'?'core-app':saved?(saved.kind==='url'?'website':'program'):a.type?.startsWith('PC_')?'pc-action':'existing';
+    actionType=mediaType(a)||(a.type==='STUDIO_DELAY'?'delay':a.type==='ACTIVITY'?'core-app':saved?(saved.kind==='url'?'website':'program'):a.type?.startsWith('PC_')?'pc-action':'existing');
     renderActionLibrary();renderSequence();
-    if(actionType==='delay'){$('action-delay-amount').value=a.amount;$('action-delay-unit').value=a.unit;}
+    if(mediaType(a)){$('action-media-destination').value=a.destination;$('action-media-operation').value=a.operation;}
+    else if(actionType==='delay'){$('action-delay-amount').value=a.amount;$('action-delay-unit').value=a.unit;}
     else if(saved){$('action-target').value=saved.target;$('action-name').value=saved.name;}
     else{const match=actionChoiceItems.findIndex(item=>JSON.stringify(item)===JSON.stringify(a));if(match>=0)$('action-choice').value=String(match);}
     $('action-step-settings').scrollIntoView({block:'nearest'});
@@ -1528,12 +1541,16 @@
         const ms=amount*({ms:1,s:1000,min:60000}[unit]), rounded=Math.round(ms);
         if(!Number.isSafeInteger(rounded)||rounded<1||Math.abs(ms-rounded)>Number.EPSILON*Math.max(ms,1))throw new Error('Choose a positive duration in whole milliseconds.');
         action={type:'STUDIO_DELAY',amount,unit};
-      }else if(actionType==='website'||actionType==='program'){const data=await(await api('/api/pc/actions',{method:'POST',body:JSON.stringify({name,kind,target,device_id:draft.device_id})})).json();pcActions=data.actions;action=pcAction(data.action);}
+      }else if(mediaOperations[actionType]){
+        action={type:'STUDIO_'+actionType.toUpperCase(),destination:$('action-media-destination').value,operation:$('action-media-operation').value};
+      }else if(actionType==='website'){
+        const data=await(await api('/api/pc/website-step',{method:'POST',body:JSON.stringify({name,target})})).json();action=data.action;
+      }else if(actionType==='program'){const data=await(await api('/api/pc/actions',{method:'POST',body:JSON.stringify({name,kind,target,device_id:draft.device_id})})).json();pcActions=data.actions;action=pcAction(data.action);}
       else action=actionChoiceItems[Number($('action-choice').value)];
       if(!action)throw new Error('Choose an action first.');
       checkSequenceAction(action);
       const artwork=action.type==='STUDIO_DELAY'?null:await prepareVivoPicture(action);
-      if(context!==[draft?.device_id,current()?.id,moduleSerial,inputKey].join('|'))throw new Error('The selected input changed. Your PC action was saved; choose it under PC action to assign it.');
+      if(context!==[draft?.device_id,current()?.id,moduleSerial,inputKey].join('|'))throw new Error('The selected input changed. Select the input again to assign the action.');
       commitWizardAction(action,artwork);
     }catch(error){$('action-setup-error').textContent=error.message;}
     finally{actionSaving=false;busy=false;updateControls();renderActionLibrary();}
@@ -1626,7 +1643,7 @@
   async function refreshPc(){
     try{const data=await readPc();pcActions=data.actions||[];pcMetrics=data.metrics||{};$('pc-status').textContent=data.status+' / '+(data.native_status||'');
       const metrics=$('pc-metrics');metrics.replaceChildren();for(const [label,value] of [['CPU',data.metrics?.cpu],['RAM',data.metrics?.memory],['GPU',data.metrics?.gpu?.usage]]){const card=el('div','metric-card');card.append(el('span','muted',label),el('strong','',value==null?'Unavailable':Math.round(value)+'%'));metrics.append(card);}for(const disk of data.metrics?.disks||[]){const card=el('div','metric-card');card.append(el('span','muted',disk.name),el('strong','',Math.round(disk.percent)+'%'),el('small','muted',disk.used_gb+' / '+disk.total_gb+' GB'));metrics.append(card);}
-      $('pc-actions-list').replaceChildren(el('h3','','Saved PC actions'));for(const a of pcActions){const row=el('div','pc-action-row');row.append(el('strong','',a.name),el('span','muted',a.target),button('Add to Core',()=>{showMode('layout');addPcWidget(a);}));$('pc-actions-list').append(row);}if(draft){renderActionLibrary();if(!drag){renderLibrary();renderCanvas();renderProperties();}}
+      $('pc-actions-list').replaceChildren(el('h3','','Saved PC actions'));for(const a of pcActions.filter(a=>a.kind!=='url'||a.source==='widget'||draft?.profiles.some(p=>p.homeData.some(w=>w.param?.payload?.params?.id===a.id)))){const row=el('div','pc-action-row');row.append(el('strong','',a.name),el('span','muted',a.target),button('Add to Core',()=>{showMode('layout');addPcWidget(a);}));$('pc-actions-list').append(row);}if(draft){renderActionLibrary();if(!drag){renderLibrary();renderCanvas();renderProperties();}}
     }catch(error){$('pc-status').textContent=error.message;}
   }
   function addPcWidget(a){addWidget({id:'studio_pc_'+a.id,type:'PC_CONTROL',name:a.name,icon:'resId://pc_control_def_icon',iconScale:75,param:pcParam(a)});}

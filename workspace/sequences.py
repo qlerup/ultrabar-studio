@@ -50,12 +50,34 @@ def duration(action):
     return int(ms)
 
 
+MEDIA_KEYS = {
+    'STUDIO_VOLUME': {'up': (0xAF, 'KEYCODE_VOLUME_UP'), 'down': (0xAE, 'KEYCODE_VOLUME_DOWN')},
+    'STUDIO_MUTE': {'toggle': (0xAD, 'KEYCODE_VOLUME_MUTE')},
+    'STUDIO_MUSIC': {'stop': (0xB2, 'KEYCODE_MEDIA_STOP'), 'playPause': (0xB3, 'KEYCODE_MEDIA_PLAY_PAUSE'),
+                     'next': (0xB0, 'KEYCODE_MEDIA_NEXT'), 'previous': (0xB1, 'KEYCODE_MEDIA_PREVIOUS')},
+}
+LOCAL_TYPES = ('STUDIO_WEBSITE', *MEDIA_KEYS)
+
+
+def local_step(action):
+    if action['type'] == 'STUDIO_WEBSITE':
+        from pc import validate_action
+        website = validate_action(dict(kind='url', name=action.get('name'), target=action.get('target')))
+        return ('pc', website)
+    destination, operation = action.get('destination'), action.get('operation')
+    if destination not in ('pc', 'core') or not isinstance(operation, str) or operation not in MEDIA_KEYS[action['type']]:
+        raise EditError('Choose a supported destination and control.')
+    return ('media', (destination, MEDIA_KEYS[action['type']][operation]))
+
+
 def steps(actions, saved):
     result = []
     for action in actions:
         if not isinstance(action,dict):
             raise EditError('Invalid sequence step.')
-        if action.get('type') == 'STUDIO_DELAY':
+        if action.get('type') in LOCAL_TYPES:
+            result.append(local_step(action))
+        elif action.get('type') == 'STUDIO_DELAY':
             result.append(('delay', duration(action)))
         elif action.get('type') == 'ACTIVITY' and PACKAGE.fullmatch(str(first_value(action))):
             result.append(('core', first_value(action)))
@@ -77,38 +99,56 @@ def directory(root, device):
     return root / 'sequences' / hashlib.sha256(device.encode()).hexdigest()
 
 
+def trigger(root, device, actions):
+    key = identifier(actions)
+    path = directory(root, device) / (key + '.json')
+    if not path.exists():
+        atomic_json(path, clean(actions))
+    return dict(type='PC_CONTROL', values=[dict(id='1', value=dict(output=10,
+        payload=dict(action='studioSequence', params=dict(id=key))))])
+
+
 def compile_profiles(server, profiles, device):
     wire = deepcopy(profiles)
     for scene in scenes(wire):
         actions = scene['actions']
         managed = scene.pop('_studioSequence', False)
-        if not actions or not (managed or any(a.get('type') == 'STUDIO_DELAY' for a in actions)):
-            continue
-        saved = {a['id']: a for a in server.companion.actions() if a.get('device_id') == device}
-        steps(actions, saved)
-        key = identifier(actions)
-        path = directory(server.DATA_DIR, device) / (key + '.json')
-        if not path.exists():
-            atomic_json(path, clean(actions))
-        scene['actions'] = [dict(type='PC_CONTROL', values=[dict(id='1', value=dict(output=10,
-            payload=dict(action='studioSequence', params=dict(id=key))))])]
+        if actions and (managed or any(a.get('type') == 'STUDIO_DELAY' for a in actions)):
+            saved = {a['id']: a for a in server.companion.actions() if a.get('device_id') == device}
+            steps(actions, saved)
+            scene['actions'] = [trigger(server.DATA_DIR, device, actions)]
+        else:
+            # Core runs legacy controls itself. Replace just the Studio-owned steps.
+            for i, action in enumerate(actions):
+                if action.get('type') in LOCAL_TYPES:
+                    local_step(action)
+                    actions[i] = trigger(server.DATA_DIR, device, [action])
     return wire
+
+
+def read_trigger(root, device, key):
+    if not isinstance(key,str) or not KEY.fullmatch(key):
+        return None
+    try:
+        local = json.loads((directory(root,device)/(key+'.json')).read_text(encoding='utf8'))
+    except FileNotFoundError:
+        return None
+    if identifier(local) != key:
+        raise EditError('The saved action sequence does not match the deployed trigger.')
+    return local
 
 
 def expand(root, device, profiles):
     for scene in scenes(profiles):
-        scene.pop('_studioSequence', None)  # Only a locally stored trigger can restore this flag.
+        scene.pop('_studioSequence', None)
         actions = scene['actions']
-        if len(actions) != 1 or control(actions[0]).get('action') != 'studioSequence':
-            continue
-        key = control(actions[0]).get('params', {}).get('id')
-        if not isinstance(key,str) or not KEY.fullmatch(key):
-            continue
-        try:
-            local = json.loads((directory(root,device)/(key+'.json')).read_text(encoding='utf8'))
-        except FileNotFoundError:
-            continue
-        if identifier(local) != key:
-            raise EditError('The saved action sequence does not match the deployed trigger.')
-        scene.update(actions=local, _studioSequence=True)
+        for i, action in enumerate(actions):
+            payload = control(action)
+            if payload.get('action') != 'studioSequence':
+                continue
+            local = read_trigger(root, device, payload.get('params', {}).get('id'))
+            if local and len(actions) == 1:
+                scene.update(actions=local, _studioSequence=True)
+            elif local and len(local) == 1 and local[0].get('type') in LOCAL_TYPES:
+                actions[i] = local[0]
     return profiles

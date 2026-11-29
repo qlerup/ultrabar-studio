@@ -222,7 +222,7 @@ class ActionWizardTests(unittest.TestCase):
             page.locator('#action-target').fill('https://example.com/docs')
             page.locator('#action-name').fill('Documentation')
             pending=[]
-            page.route('**/api/pc/actions',lambda r:pending.append(r))
+            page.route('**/api/pc/website-step',lambda r:pending.append(r))
             page.locator('#action-setup-submit').click()
             expect(page.locator('#draft-save')).to_be_disabled()
             page.locator('#action-devices [data-layout-key="0000000000000002"]').click()
@@ -230,7 +230,7 @@ class ActionWizardTests(unittest.TestCase):
             self.assertEqual(len(pending),1)
             response=page.request.fetch(pending[0].request)
             pending[0].fulfill(response=response)
-            page.unroute('**/api/pc/actions')
+            page.unroute('**/api/pc/website-step')
             expect(page.locator('#action-sequence .sequence-item')).to_have_count(2)
             expect(page.locator('#action-feedback')).to_contain_text('Action added')
             expect(page.locator('#action-step-settings')).not_to_be_visible()
@@ -284,7 +284,9 @@ class ActionWizardTests(unittest.TestCase):
             self.assertEqual(modules['0000000000000002']['config']['button']['singleClick']['actions'][0]['values'][0]['value']['payload']['params']['id'],pcid)
             self.assertEqual(knob['longPress']['actions'][0]['values'][0]['value'],'com.test.calculator')
             actions=json.loads((root/'pc-actions.json').read_text())
-            self.assertTrue(any(a['target']=='https://example.com/new' for a in actions))
+            self.assertFalse(any(a['kind']=='url' for a in actions))
+            self.assertEqual(knob['singleClick']['actions'][0]['target'],'https://example.com/new')
+            expect(page.locator('#action-ready')).not_to_contain_text('Documentation')
             self.assertFalse(any(a['target']=='https://cancelled.example' for a in actions))
             self.assertEqual(saved['profiles'][1]['module'][1]['config']['button']['singleClick']['actions'],[legacy])
             # A hardware poll must not erase an unfinished form.
@@ -301,6 +303,52 @@ class ActionWizardTests(unittest.TestCase):
             page.locator('#action-devices [data-layout-key="0000000000000001"]').click()
             page.locator('#module-control-map [data-control="0"]').click()
             expect(page.locator('#action-step-type')).not_to_be_visible()
+
+    def test_old_website_stays_on_assigned_button_only(self):
+        with sync_playwright() as pw, self.workspace(pw,empty=True) as (page,host,*_):
+            headers={'X-Studio-Token':server.SESSION_TOKEN}
+            for name in ('Old website','Removed website'):
+                response=page.request.post('http://'+host+'/api/pc/actions',headers=headers,
+                    data=dict(name=name,kind='url',target='https://example.org',device_id='wizard'))
+                self.assertTrue(response.ok)
+                if name=='Old website':
+                    first=response.json()['action']['id']
+            draft=page.request.get('http://'+host+'/api/editor',headers=headers).json()['draft']
+            module=draft['profiles'][0]['module'][1]
+            module['config']={'button':dict(keyCode=0,singleClick=dict(actions=[dict(type='PC_CONTROL',
+                values=[dict(id='1',value=dict(output=10,payload=dict(action='studioAction',params=dict(id=first))))])]))}
+            self.assertTrue(page.request.post('http://'+host+'/api/editor/draft',headers=headers,data=draft).ok)
+            page.reload()
+            page.locator('#connection-open').click();page.locator('#manual-connection summary').click()
+            page.locator('#target').fill('192.168.1.20:5555');page.locator('#connect').click()
+            page.locator('#nav-editor').click()
+            page.locator('#mode-actions').click()
+            page.locator('#action-devices .knob_key').first.click()
+            page.locator('#module-control-map [data-control="0"]').click()
+            page.locator('[data-input-key="0:singleClick"]').click()
+            expect(page.locator('#action-sequence')).to_contain_text('Old website')
+            expect(page.locator('#action-ready')).not_to_contain_text('Old website')
+            expect(page.locator('#action-ready')).not_to_contain_text('Removed website')
+
+    def test_sound_controls_keep_operation_and_destination_on_edit(self):
+        with sync_playwright() as pw, self.workspace(pw,empty=True) as (page,*_):
+            page.locator('#action-devices .knob_key').first.click()
+            page.locator('#module-control-map [data-control="0"]').click()
+            page.locator('[data-input-key="0:singleClick"]').click()
+            for kind, operation in [('volume','down'),('mute','toggle'),('music','previous')]:
+                page.locator(f'[data-action-type="{kind}"]').click()
+                page.locator('#action-media-destination').select_option('core')
+                if kind!='mute':
+                    page.locator('#action-media-operation').select_option(operation)
+                page.locator('#action-setup-submit').click()
+                row=page.locator('#action-sequence .sequence-item').last
+                expect(row).to_contain_text('Core')
+                row.get_by_role('button',name='Edit').click()
+                expect(page.locator('#action-media-destination')).to_have_value('core')
+                expect(page.locator('#action-media-operation')).to_have_value(operation)
+                page.locator('#action-setup-cancel').click()
+            page.locator('#draft-save').click()
+            expect(page.locator('#draft-status')).to_contain_text('Draft saved')
 
     def test_delay_is_visible_on_drop_and_keeps_unit_in_saved_sequence(self):
         with sync_playwright() as pw, self.workspace(pw,empty=True) as (page,host,*_):

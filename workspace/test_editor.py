@@ -442,6 +442,26 @@ class SequenceTests(unittest.TestCase):
                     self.assertFalse(t.is_alive())
                     self.assertEqual(call.call_count,2)
 
+    def test_local_controls_round_trip_among_legacy_actions(self):
+        import sequences
+        from unittest.mock import Mock
+        rows=profiles()
+        scene=next(sequences.scenes(rows))
+        scene['actions'] += [dict(type='STUDIO_WEBSITE',name='Docs',target='https://example.org'),
+                             dict(type='STUDIO_MUSIC',destination='core',operation='previous')]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(server,'DATA_DIR',Path(tmp)):
+            wire=sequences.compile_profiles(server,rows,'device')
+            self.assertEqual(sequences.expand(Path(tmp),'device',deepcopy(wire)),rows)
+            companion=pc.Companion(server)
+            companion.device_id,companion.target='device','target'
+            payload=sequences.control(next(sequences.scenes(wire))['actions'][-1])
+            submit=Mock(return_value=True)
+            with patch.dict(server.connection,target='target',snapshot=dict(device_id='device',profiles=rows)):
+                companion.handle(dict(id='press',act=1000000,data=dict(type='PC_CONTROL',payload=payload)),submit)
+                with patch.object(server,'adb',return_value='device') as adb:
+                    companion.execute_sequence(submit.call_args.args[0],companion.stop,'target','device')
+                    adb.assert_called_with('-s','target','shell','input','keyevent','KEYCODE_MEDIA_PREVIOUS')
+
     def test_delay_units_preserve_millisecond_precision(self):
         import sequences
         for amount,unit,ms in [(1,'ms',1),(1.001,'s',1001),(.5,'min',30000)]:

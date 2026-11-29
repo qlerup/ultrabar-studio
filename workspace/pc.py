@@ -157,6 +157,16 @@ class Companion:
                             return
                 elif kind == 'pc':
                     self.execute_pc(value)
+                elif kind == 'media':
+                    destination, (windows_key, android_key) = value
+                    if destination == 'pc':
+                        ctypes.windll.user32.keybd_event(windows_key, 0, 0, 0)
+                        ctypes.windll.user32.keybd_event(windows_key, 0, 2, 0)
+                    else:
+                        adb = self.server.adb
+                        if adb('-s',target,'shell','getprop','ro.serialno') != device:
+                            raise EditError('Connected Core changed.')
+                        adb('-s',target,'shell','input','keyevent',android_key)
                 elif kind == 'core':
                     adb = self.server.adb
                     if adb('-s',target,'shell','getprop','ro.serialno') != device:
@@ -195,9 +205,14 @@ class Companion:
                 if submit is None or snapshot.get('device_id') != self.device_id or self.server.connection.get('target') != self.target:
                     return None
                 key = pc['params'].get('id')
-                actions = next((scene['actions'] for scene in sequences.scenes(snapshot.get('profiles',[]))
-                                if scene.get('_studioSequence') and sequences.identifier(scene['actions']) == key), None)
+                actions = sequences.read_trigger(self.server.DATA_DIR, self.device_id, key)
                 if not actions:
+                    return None
+                def assigned(scene):
+                    if scene.get('_studioSequence'):
+                        return sequences.identifier(scene['actions']) == key
+                    return len(actions) == 1 and actions[0].get('type') in sequences.LOCAL_TYPES and actions[0] in scene['actions']
+                if not any(assigned(scene) for scene in sequences.scenes(snapshot.get('profiles',[]))):
                     return None
                 if frame['id'] not in self.seen:
                     plan = sequences.steps(actions,{a['id']:a for a in self.actions() if a.get('device_id') == self.device_id})
@@ -282,6 +297,14 @@ def register_pc(server):
             server.native_widgets.configure(snapshot['profiles'], server.connection['target'], compact_profiles)
         return jsonify(status=companion.status)
 
+    @server.app.post('/api/pc/website-step')
+    def website_step():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            raise EditError('Enter a website URL.')
+        website = validate_action(dict(kind='url', name=data.get('name'), target=data.get('target')))
+        return jsonify(action=dict(type='STUDIO_WEBSITE', name=website['name'], target=website['target']))
+
     @server.app.post('/api/pc/actions')
     def pc_action():
         data = request.get_json(silent=True)
@@ -292,6 +315,8 @@ def register_pc(server):
                 return jsonify(error='The connected device changed.'), 409
             action['device_id'] = snapshot['device_id']
             actions = companion.actions()
+            if data.get('source') == 'widget':
+                action['source'] = 'widget'
             actions.append(action)
             atomic_json(server.DATA_DIR / 'pc-actions.json', actions)
             companion.start(server.connection['target'], snapshot['device_id'])
