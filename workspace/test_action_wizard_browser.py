@@ -163,11 +163,21 @@ class ActionWizardTests(unittest.TestCase):
             rows.last.drag_to(rows.first, target_position=dict(x=10, y=3))
             expect(rows.first).to_contain_text('Volume up')
             page.locator('[data-action-type="website"]').drag_to(rows.first, target_position=dict(x=10,y=3))
+            def assert_desktop_columns():
+                left, center, right = [page.locator(selector).bounding_box() for selector in
+                                       ('#action-step-type', '#assigned-actions', '#action-step-settings')]
+                self.assertLess(left['x'] + left['width'], center['x'])
+                self.assertLess(center['x'] + center['width'], right['x'])
+                self.assertAlmostEqual(center['y'], right['y'], delta=1)
+            assert_desktop_columns()
             page.locator('#action-target').fill('https://example.com')
             page.locator('#action-name').fill('Documentation')
             page.locator('#action-setup-submit').click()
             expect(rows).to_have_count(3)
             expect(rows.first).to_contain_text('Documentation')
+            rows.first.get_by_role('button', name='Edit', exact=True).click()
+            assert_desktop_columns()
+            page.locator('#action-setup-cancel').click()
             page.locator('[data-input-key="0:singleClick"]').click()
             expect(rows).to_have_count(1)
             page.locator('[data-input-key="0:doubleClick"]').click()

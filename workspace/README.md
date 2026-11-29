@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.51 Windows
+# UltraBar Studio — 0.52.52 Windows
+
+## 0.52.52 update
+
+The module action editor places the library on the left, the sequence in the center, and action settings on the right.
 
 ## 0.52.51 update
 
