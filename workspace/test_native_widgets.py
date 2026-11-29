@@ -22,6 +22,23 @@ class NativeWidgetTests(unittest.TestCase):
         with self.assertRaises(EditError):
             specifications(profiles)
 
+    def test_cover_percent_uses_measured_position_and_handles_unavailable(self):
+        from widget_scene import readings
+        for state, pos, expected in [('open', 42, '42%'), ('closed', 0, '0%'), ('open', 100, '100%'),
+                                     ('unavailable', 74, '—'), ('open', None, '—')]:
+            row = dict(domain='cover', state=state, attributes={'current_position': pos})
+            values = readings(dict(kind='homeassistant',haState=row),{}, {},'Blind',0,False)
+            self.assertEqual(values['coverPercent'], expected)
+
+    def test_package_title_typography_is_shared(self):
+        from widget_scene import make
+        spec=dict(kind='cpu')
+        for size in ('small','large'):
+            old={size:[dict(op='text',box=[0,80,70,18],text='@title',font=8)]}
+            panel={size:dict(elements=[dict(op='text',box=[0,420,100,120],text='{values.title}',size=36)])}
+            self.assertEqual(make(old,size,spec,{}, {},'Display name',0)['png'],
+                             make(panel,size,spec,{}, {},'Display name',0)['png'])
+
     def test_bambu_card_uses_its_display_name(self):
         from widget_scene import readings
         for fresh in (True, False):

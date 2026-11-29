@@ -20,6 +20,21 @@ def font(size,bold):
         except OSError:pass
     return ImageFont.load_default(size=size)
 
+def display_name(image,label,ink):
+    """Studio owns the typography of card titles in both package layout formats."""
+    if not label:
+        return
+    width,height=image.size
+    small=height<=120
+    face=font(13 if small else 18,True)
+    limit=width-(12 if small else 28)
+    if face.getlength(label)>limit:
+        while label and face.getlength(label+'…')>limit:
+            label=label[:-1]
+        label+='…'
+    ImageDraw.Draw(image).text((width/2,12 if small else 23),label,font=face,fill=ink,anchor='mm')
+
+
 def color(value,settings,fallback):
     if value.startswith('$'):value=settings.get(value[1:],fallback)
     if isinstance(value,str) and len(value)==7 and value.startswith('#') and all(c in '0123456789abcdefABCDEF' for c in value[1:]):return value
@@ -56,10 +71,14 @@ def readings(spec,metrics,printer,title,now,small):
         state=row.get('state','unavailable')
         rgb=attrs.get('rgb_color')
         rgb_hex=('#%02x%02x%02x'%tuple(rgb)) if isinstance(rgb,(list,tuple)) and len(rgb)==3 and all(type(v) is int and 0<=v<=255 for v in rgb) else None
-        out.update(title=name,domain=row.get('domain') or spec.get('haDomain'),state=state,
+        pct=attrs.get('current_position')
+        pct=max(0,min(100,round(pct))) if type(pct) in (int,float) and math.isfinite(pct) else None
+        if state in ('unavailable','unknown'):pct=None
+        opening=pct if pct is not None else 0 if state=='closed' else None
+        out.update(coverPercent=str(opening)+'%' if opening is not None else '—',title=name,domain=row.get('domain') or spec.get('haDomain'),state=state,
                    unit=row.get('unit_of_measurement') or '',on=state=='on',offline=not row or state=='unavailable',
                    brightness=round((attrs.get('brightness') or 0)*100/255),rgb=rgb_hex,
-                   kelvin=attrs.get('color_temp_kelvin'),closedPercent=100-(attrs.get('current_position') if isinstance(attrs.get('current_position'),int) else 0 if state=='closed' else 100),
+                   kelvin=attrs.get('color_temp_kelvin'),closedPercent=100-pct if pct is not None else 100 if state=='closed' else 0 if state=='open' else None,
                    controls={action:True for action in actions},adjustable=any(k in actions for k in ('set_color','set_temperature','set_brightness')))
     elif kind=='bambu':
         p=printer
@@ -142,6 +161,9 @@ def make(layout,size,spec,metrics,printer,title,now,art=None):
         if op=='text':
             label=item['text']
             label=str(values.get(label[1:],settings.get(label[1:],''))) if label.startswith('@') else label
+            if item['text']=='@title':
+                display_name(image,label,color('$textColor',settings,'#eef6f2'))
+                continue
             point=item.get('font',14);face=font(point,item.get('bold',False))
             while point>7 and face.getlength(label)>w:
                 point-=1;face=font(point,item.get('bold',False))

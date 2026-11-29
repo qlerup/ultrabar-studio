@@ -119,6 +119,7 @@ public final class StudioCard extends View {
             card.addView(custom,new FrameLayout.LayoutParams(-1,-1));
             views.add(new WeakReference<>(custom));
         }
+        if(!id.equals(custom.widgetId))custom.home.resetGesture(custom);
         custom.widgetId=id;custom.title=name;custom.setContentDescription(name+" Studio widget");custom.invalidate();
         startReader();
     }
@@ -196,7 +197,7 @@ public final class StudioCard extends View {
                 detail = kind.equals("memory") ? "RAM" : kind.toUpperCase(java.util.Locale.ROOT);
             if (!Double.isNaN(percent)) reading = Math.round(percent) + "%";
         }
-        smallText(canvas, label, width, height * .28f, 13, foreground, true);
+        DisplayName.draw(canvas,label,width,height,true,foreground);
         smallText(canvas, reading, width, height * .61f, 23, foreground, true);
         if (!detail.isEmpty()) smallText(canvas, detail, width, height * .8f, 11, accent, false);
         if (!Double.isNaN(percent)) bar(canvas, height * .85f, width, percent, accent);
@@ -227,7 +228,7 @@ public final class StudioCard extends View {
             c.drawColor(Color.parseColor(spec.optString("background", "#192325")));
             JSONArray children = spec.optJSONArray("children");
             if (children == null) {
-                smallText(c, title == null ? "Back" : title, width, 32, 18, white, true);
+                DisplayName.draw(c,title,width,240,false,white);
                 smallText(c, "\u2190", width, 155, 62, white, false);
             } else if (children.length() == 0) {
                 float left = width / 2f - 28;
@@ -316,7 +317,7 @@ public final class StudioCard extends View {
         if(spec!=null)try{accent=Color.parseColor(spec.optString("accent","#94d9bb"));}catch(Exception ignored){}
         String label=title==null?"":title;
         if(spec!=null)label=spec.optString("_cardTitle",label);
-        text(c,label.length()>26?label.substring(0,25)+"…":label,22,34,15,white,true);
+        DisplayName.draw(c,label,width,240,false,white);
         WidgetPresentation.draw(c,spec,width-62,40,40,accent);
         boolean online=received>0 && SystemClock.elapsedRealtime()-received<10000;
         JSONObject metrics=state.optJSONObject("metrics");

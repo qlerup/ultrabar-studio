@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.65 Windows
+# UltraBar Studio — 0.52.66 Windows
+
+## 0.52.66 update
+
+Studio standardizes widget display names. Cover widgets show the open percentage, follow vertical drags, and send the selected position on release. Tap to open or double tap to close.
 
 ## 0.52.65 update
 

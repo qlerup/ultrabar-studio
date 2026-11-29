@@ -20,6 +20,10 @@ final class HomeTile {
     private final Paint pulsePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     void drawFeedback(View view, Canvas canvas){
+        if(entity!=null && "cover".equals(entity.optString("domain"))){
+            canvas.save();canvas.scale(view.getWidth()/240f,view.getHeight()/180f);
+            blind(canvas,view,coverBackground,foreground,accent);canvas.restore();return;
+        }
         if(pulseBox==null || packageFrame==null)return;
         float progress=(android.os.SystemClock.uptimeMillis()-pulseStart)/260f;
         if(progress>=1){pulseBox=null;return;}
@@ -35,7 +39,7 @@ final class HomeTile {
     }
     private float down, position;
     private boolean dragging, armed;
-    private int accent, foreground;
+    private int accent, foreground,coverBackground;
     private static final int TRACK = 0xff344652;
 
     static synchronized String drain(){
@@ -108,20 +112,14 @@ final class HomeTile {
         String title=spec.optString("_cardTitle");
         boolean customTitle=spec.optBoolean("haCustomTitle",!title.isEmpty() && !"Home Assistant".equals(title) && !"Home Assistent Sync".equals(title));
         if(!customTitle)title=entity==null?spec.optString("haEntityName",spec.optString("entityId",title)):entity.optString("name",title);
-        if(!hideName)label(c,title,12,24,small?20:16,foreground);
+        if(!hideName)DisplayName.draw(c,title,240,180,small,foreground);
         boolean lamp="light".equals(entity==null?spec.optString("haDomain"):entity.optString("domain"));
         if(lamp)drawLamp(c,entity==null?"unavailable":entity.optString("state"),hideName,small);
         if(entity==null){if(!lamp)label(c,spec.optString("entityId").isEmpty()?"Choose entity in Studio":"Offline",12,94,24,foreground);c.restore();return;}
         String state=entity.optString("state");
-        if(!lamp)label(c,state+" "+(entity.isNull("unit_of_measurement")?"":entity.optString("unit_of_measurement")),12,54,24,accent);
+        if(!lamp && !"cover".equals(entity.optString("domain")))label(c,state+" "+(entity.isNull("unit_of_measurement")?"":entity.optString("unit_of_measurement")),12,54,24,accent);
         if("cover".equals(entity.optString("domain"))){
-            float value=dragging?position:attributes().optInt("current_position","closed".equals(state)?0:100);
-            rect(c,12,68,228,172,TRACK);
-            float bottom=72+(100-value)*.93f;
-            rect(c,17,71,223,bottom+4,accent);
-            for(int y=79;y<bottom;y+=9)rect(c,18,y,222,y+1,TRACK);
-            if(has("open_cover")||has("close_cover")||has("set_cover_position")) label(c,"Swipe up / down",20,163,14,foreground);
-            if(has("stop_cover"))label(c,"Stop",177,52,16,foreground);
+            blind(c,view,Color.parseColor(spec.optString("background","#192325")),foreground,accent);
         }else{
             if(!lamp && has("toggle"))label(c,"Tap to switch",120,52,14,foreground);
             else if(!lamp && (has("press")||has("turn_on")))label(c,has("press")?"Press":"Activate",130,52,17,foreground);
@@ -153,6 +151,9 @@ final class HomeTile {
     void bindFrame(String id, JSONObject spec, JSONObject frame, boolean fresh){
         JSONObject next=fresh?spec.optJSONObject("haState"):null;
         if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id"))){held=null;pulseBox=null;}
+        if(next==null||!id.equals(widget)||entity==null||!next.optString("entity_id").equals(entity.optString("entity_id"))){armed=false;dragging=false;waitForReport=0;}
+        coverBackground=Color.parseColor(spec.optString("background","#192325"));
+        foreground=Color.parseColor(spec.optString("textColor","#eef6f2"));accent=Color.parseColor(spec.optString("accent","#94d9bb"));
         entity=next;widget=id;packageFrame=frame;
     }
     private static float clamp(float value){return Math.max(0,Math.min(1,value));}
@@ -200,44 +201,149 @@ final class HomeTile {
                 case "hue":
                     action="set_color";int rgb=Color.HSVToColor(new float[]{fx*359,1,1});
                     cmd.put("rgb_color",new JSONArray().put(Color.red(rgb)).put(Color.green(rgb)).put(Color.blue(rgb)));break;
-                case "cover":
-                    if(Math.abs(y-down)<b.optInt(3)*.04f)return true;
-                    if(has("set_cover_position")){action="set_cover_position";cmd.put("position",Math.round((1-fy)*100));}
-                    else action=y<down?"open_cover":"close_cover";break;
                 default:return false;
             }
             if(has(action))send(widget,entity.optString("entity_id"),cmd.put("action",action));
         }catch(org.json.JSONException ignored){}
         return true;
     }
+    private long waitForReport;
+    private int requestedPosition;
+    private void blind(Canvas c,View view,int background,int fg,int tint){
+        String state=entity.optString("state");
+        int actual=attributes().optInt("current_position",-1);
+        boolean valid=!"unavailable".equals(state)&&!"unknown".equals(state);
+        if(actual==requestedPosition||!valid||!sameCover(gestureEntity,gestureWidget))waitForReport=0;
+        boolean waiting=android.os.SystemClock.uptimeMillis()<waitForReport;
+        int percent=dragging?Math.round(position):waiting?requestedPosition:valid?actual:-1;
+        if(valid&&percent<0 && ("closed".equals(state)||"open".equals(state)))percent="open".equals(state)?100:0;
+        rect(c,0,31,240,180,background);
+        rect(c,16,33,224,140,TRACK);
+        if(percent>=0){
+            float end=36+(100-percent)*1.00f;
+            rect(c,19,34,221,end+2,tint);
+            for(float row=43;row<end-1;row+=9)line(c,20,row,220,row,TRACK,1);
+            rect(c,16,end,224,end+3,fg);
+        }
+        String reading=percent<0 || (!dragging && !waiting && actual<0 && !"closed".equals(state))?"—":percent+"%";
+        rect(c,93,73,147,98,0xff263944);
+        paint.setTextAlign(Paint.Align.CENTER);
+        label(c,reading,120,91,17,Color.WHITE);
+        paint.setTextAlign(Paint.Align.LEFT);
+        if(has("stop_cover"))label(c,"Stop",180,165,15,fg);
+        if(waiting)view.postInvalidateDelayed(Math.max(1,waitForReport-android.os.SystemClock.uptimeMillis()));
+    }
+    private float startX,startY,startPosition;
+    private String gestureEntity,gestureWidget;
+    private long lastTap;
+    private float tapX,tapY;
+    private Runnable pendingTap;
+    private boolean secondTap,stopPress;
+    void resetGesture(View view){
+        if(pendingTap!=null)view.removeCallbacks(pendingTap);
+        pendingTap=null;armed=false;dragging=false;waitForReport=0;
+        gestureWidget=null;gestureEntity=null;
+    }
+    private boolean sameCover(String id,String card) {
+        return id!=null && card!=null && entity!=null && "cover".equals(entity.optString("domain")) &&
+            id.equals(entity.optString("entity_id")) && card.equals(widget);
+    }
+    private void coverCommand(String action,int percent) {
+        if (!has(action)) return;
+        try {
+            JSONObject cmd=new JSONObject().put("action",action);
+            if ("set_cover_position".equals(action)) cmd.put("position",percent);
+            send(widget,entity.optString("entity_id"),cmd);
+        } catch(org.json.JSONException ignored){}
+    }
+    private void coverEndpoint(boolean open) {
+        String action=open?"open_cover":"close_cover";
+        coverCommand(has(action)?action:"set_cover_position",open?100:0);
+    }
+    private boolean stopAt(View view,float x,float y) {
+        if(!has("stop_cover"))return false;
+        if(packageFrame==null)return x/view.getWidth()>.68f && y/view.getHeight()>.78f;
+        JSONArray controls=packageFrame.optJSONArray("controls");
+        for(int i=0;controls!=null&&i<controls.length();i++){
+            JSONObject region=controls.optJSONObject(i);
+            if(!"stop".equals(region.optString("action")))continue;
+            JSONArray box=region.optJSONArray("box");
+            float px=x*packageFrame.optInt("width")/view.getWidth(),py=y*packageFrame.optInt("height")/view.getHeight();
+            return px>=box.optInt(0)&&px<box.optInt(0)+box.optInt(2)&&py>=box.optInt(1)&&py<box.optInt(1)+box.optInt(3);
+        }
+        return false;
+    }
+    private boolean coverTouch(View view,MotionEvent event){
+        android.view.ViewConfiguration config=android.view.ViewConfiguration.get(view.getContext());
+        int type=event.getActionMasked(),slop=config.getScaledTouchSlop();
+        float x=event.getX(),y=event.getY();
+        if(type==MotionEvent.ACTION_DOWN){
+            String id=entity.optString("entity_id");
+            secondTap=pendingTap!=null && id.equals(gestureEntity) && widget.equals(gestureWidget) &&
+                event.getEventTime()-lastTap<=android.view.ViewConfiguration.getDoubleTapTimeout() &&
+                Math.hypot(x-tapX,y-tapY)<=config.getScaledDoubleTapSlop();
+            if(pendingTap!=null){
+                view.removeCallbacks(pendingTap);
+                if(!secondTap)pendingTap.run();
+                pendingTap=null;
+            }
+            if(!has("set_cover_position")&&!has("open_cover")&&!has("close_cover")&&!has("stop_cover"))return false;
+            gestureEntity=id;gestureWidget=widget;
+            startX=x;startY=y;startPosition=android.os.SystemClock.uptimeMillis()<waitForReport?requestedPosition:attributes().optInt("current_position","closed".equals(entity.optString("state"))?0:100);
+            stopPress=stopAt(view,x,y);armed=true;dragging=false;return true;
+        }
+        if(!armed || !sameCover(gestureEntity,gestureWidget))return false;
+        float dx=x-startX,dy=y-startY;
+        if(type==MotionEvent.ACTION_CANCEL||type==MotionEvent.ACTION_POINTER_DOWN||
+                (!dragging && Math.abs(dx)>slop && Math.abs(dx)>Math.abs(dy))){
+            armed=false;dragging=false;view.invalidate();return true;
+        }
+        if(Math.abs(dy)>slop)dragging=true;
+        if(dragging){
+            view.getParent().requestDisallowInterceptTouchEvent(true);
+            position=Math.max(0,Math.min(100,startPosition-dy*180f/view.getHeight()));view.invalidate();
+        }
+        if(type!=MotionEvent.ACTION_UP)return true;
+        armed=false;
+        if(dragging){
+            dragging=false;
+            if(has("set_cover_position")){
+                requestedPosition=Math.round(position);
+                waitForReport=android.os.SystemClock.uptimeMillis()+3000;
+                coverCommand("set_cover_position",requestedPosition);
+            }
+            else coverEndpoint(dy<0);
+        }else if(stopPress)coverCommand("stop_cover",0);
+        else if(event.getEventTime()-event.getDownTime()<android.view.ViewConfiguration.getLongPressTimeout()){
+            if(secondTap)coverEndpoint(false);
+            else {
+                tapX=x;tapY=y;lastTap=event.getEventTime();
+                String id=gestureEntity,card=gestureWidget;
+                pendingTap=()->{pendingTap=null;if(view.isShown()&&sameCover(id,card))coverEndpoint(true);};
+                view.postDelayed(pendingTap,android.view.ViewConfiguration.getDoubleTapTimeout());
+            }
+        }
+        view.invalidate();return true;
+    }
     boolean touch(View view, MotionEvent event){
+        if(entity!=null && "cover".equals(entity.optString("domain")))return coverTouch(view,event);
         if(packageFrame!=null)return packageTouch(view,event);
         if(entity==null)return false;
         float x=event.getX()*240/view.getWidth(),y=event.getY()*180/view.getHeight();
-        boolean cover="cover".equals(entity.optString("domain"));
         int type=event.getActionMasked();
         if(type==MotionEvent.ACTION_DOWN){
             armed=true;down=y;dragging=false;
-            if(cover || y>=62)view.getParent().requestDisallowInterceptTouchEvent(true);
+            if(y>=62)view.getParent().requestDisallowInterceptTouchEvent(true);
             return true;
         }
         if(!armed)return false;
-        if(type==MotionEvent.ACTION_MOVE && cover && Math.abs(y-down)>5){
-            dragging=true;position=Math.max(0,Math.min(100,(172-y)*100/104));view.invalidate();
-        }
         if(type==MotionEvent.ACTION_CANCEL){armed=false;dragging=false;view.invalidate();return true;}
         if(type!=MotionEvent.ACTION_UP)return true;
         armed=false;dragging=false;view.invalidate();
         float fraction=Math.max(0,Math.min(1,(x-12)/216f));
         JSONObject cmd=new JSONObject();String action="";
         try{
-            if(cover){
-                if(Math.abs(y-down)>6){
-                    if(has("set_cover_position")){
-                        action="set_cover_position";cmd.put("position",Math.round(Math.max(0,Math.min(100,(172-y)*100/104))));
-                    }else action=y<down?"open_cover":"close_cover";
-                }else if(x>160&&y<62)action="stop_cover";
-            }else if(y>=62&&y<=102&&has("set_brightness")){
+            if(y>=62&&y<=102&&has("set_brightness")){
                 action="set_brightness";cmd.put("brightness_pct",Math.round(fraction*100));
             }else if(y>102&&y<=147&&has("set_color")){
                 action="set_color";int rgb=Color.HSVToColor(new float[]{fraction*359,1,1});

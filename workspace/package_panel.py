@@ -3,7 +3,7 @@ import math
 import re
 from functools import lru_cache
 from PIL import Image, ImageDraw
-from widget_scene import encoded, font
+from widget_scene import encoded, font, display_name
 
 TOKEN = re.compile(r'\{([a-zA-Z][a-zA-Z0-9_.]{0,95})\}')
 
@@ -36,6 +36,7 @@ def paint(nodes, data, width, height, background):
     image=Image.new('RGB',(width,height),background)
     draw=ImageDraw.Draw(image)
     controls=[]
+    height_card=height
     def tint(name,ctx,default):
         if name.startswith('@'):
             name=value(ctx,name[1:])
@@ -78,6 +79,9 @@ def paint(nodes, data, width, height, background):
                 draw.rounded_rectangle((sx,sy,sx+side-1,sy+side-1),radius=radius,fill=ink,outline='#aab1b5')
             elif op=='text':
                 label=template(n['text'],ctx)
+                if n['text']=='{values.title}' and height_card in (120,240):
+                    display_name(image,label,tint('$textColor',ctx,'#eef6f2'))
+                    continue
                 if 'lookup' in n:
                     table=value(ctx,n['lookup'])
                     label=(table.get(label) if isinstance(table,dict) else None) or template(n.get('fallback','\u2014'),ctx)

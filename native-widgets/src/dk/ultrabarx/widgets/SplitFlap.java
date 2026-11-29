@@ -69,9 +69,7 @@ final class SplitFlap {
         ink.setTextAlign(Paint.Align.LEFT);
         ink.setTextSize(height * (small ? .105f : .066f));
         ink.setColor(foreground);
-        String name = android.text.TextUtils.ellipsize(title, new android.text.TextPaint(ink),
-                width - 2 * pad - ink.measureText(period) - gap, android.text.TextUtils.TruncateAt.END).toString();
-        canvas.drawText(name, pad, height * .19f, ink);
+        DisplayName.draw(canvas,title,width,height,small,foreground);
         ink.setTextAlign(Paint.Align.RIGHT);
         ink.setColor(accent);
         canvas.drawText(period, width - pad, height * .19f, ink);
