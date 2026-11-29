@@ -1226,13 +1226,14 @@
   }
   function savedPcAction(a){return a.type==='PC_CONTROL'?pcActions.find(p=>p.id===a.values?.[0]?.value?.payload?.params?.id):null;}
   function actionName(a){
+    if(a.type==='STUDIO_DELAY')return 'Delay';
     if(a.type==='ACTIVITY')return 'Launch '+readableAppName(a.values?.[0]?.value);
     const saved=savedPcAction(a);if(saved)return saved.name;
     const payload=a.values?.[0]?.value?.payload;
     const label=a.name||payload?.action||a.type||'Action';
     return ({startApp:'Open PC program',PC_CONTROL:'PC action',PC_VOLUME:'Volume control',PC_MEDIA:'Media control'})[label]||label.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2');
   }
-  function actionDetail(a){const saved=savedPcAction(a);return saved?`${saved.kind==='url'?'Website':'PC program'} / ${saved.target}`:a.type==='ACTIVITY'?'Opens on CoreBAR':'Existing device action';}
+  function actionDetail(a){if(a.type==='STUDIO_DELAY')return a.amount+' '+a.unit;const saved=savedPcAction(a);return saved?`${saved.kind==='url'?'Website':'PC program'} / ${saved.target}`:a.type==='ACTIVITY'?'Opens on CoreBAR':'Existing device action';}
   function pcParam(a){return {output:10,payload:{action:'studioAction',params:{id:a.id}}};}
   function pcAction(a){return {type:'PC_CONTROL',values:[{id:'1',value:pcParam(a)}]};}
   function actionLibrary(){
@@ -1249,28 +1250,29 @@
     if(!draft)return;
     const library=actionLibrary();
     if(inputKey&&!drag)renderReadyActions(library);
-    const other=library.filter(a=>a.type!=='ACTIVITY'&&!a.type?.startsWith('PC_'));
+    const other=library.filter(a=>a.type!=='STUDIO_DELAY'&&a.type!=='ACTIVITY'&&!a.type?.startsWith('PC_'));
     for(const b of document.querySelectorAll('[data-action-type]')){b.setAttribute('aria-pressed',String(b.dataset.actionType===actionType));if(b.dataset.actionType==='existing')b.hidden=!other.length;}
     $('action-step-settings').hidden=!inputKey||!actionType;
     if(!actionType)return;
     const custom=actionType==='website'||actionType==='program';
-    $('action-target-fields').hidden=!custom;$('action-choice-field').hidden=custom;
+    $('action-target-fields').hidden=!custom;$('action-choice-field').hidden=custom||actionType==='delay';
+    $('action-delay-fields').hidden=actionType!=='delay';$('action-delay-amount').disabled=actionType!=='delay';
     $('action-target').required=custom;$('action-choice').required=!custom;
     $('action-target').disabled=!custom;
     $('action-browse-program').hidden=actionType!=='program';
     $('action-target-label').textContent=actionType==='website'?'Website URL':'Program on this PC';
     $('action-target').type=actionType==='website'?'url':'text';
     $('action-target').placeholder=actionType==='website'?'https://example.com':'C:\\Program Files\\App\\App.exe';
-    const labels={website:'Which website should open?',program:'Which program should open?', 'core-app':'Which Core app should open?', 'pc-action':'Which PC action should run?',existing:'Which existing action should run?'};
+    const labels={delay:'How long should Studio wait?',website:'Which website should open?',program:'Which program should open?', 'core-app':'Which Core app should open?', 'pc-action':'Which PC action should run?',existing:'Which existing action should run?'};
     $('action-step-settings-title').textContent=labels[actionType];
-    $('action-settings-help').textContent=custom?(actionType==='website'?'Opens in your default PC browser. Keep Studio running on this PC.':'Choose an existing .exe file on this PC. Keep Studio running for this action to work.'):actionType==='core-app'?'The app opens on CoreBAR when you use this input.':'Choose an action already configured for this device. PC controls may require their original PC software.';
+    $('action-settings-help').textContent=actionType==='delay'?'Studio waits on this PC before running the next action. Keep Studio connected.':custom?(actionType==='website'?'Opens in your default PC browser. Keep Studio running on this PC.':'Choose an existing .exe file on this PC. Keep Studio running for this action to work.'):actionType==='core-app'?'The app opens on CoreBAR when you use this input.':'Choose an action already configured for this device. PC controls may require their original PC software.';
     $('action-setup-submit').textContent=editingActionIndex===null?'Add action':'Update action';
     $('action-choice-empty').hidden=true;$('action-setup-submit').disabled=actionSaving;
-    if(custom){$('action-choice').disabled=true;return;}
+    if(custom||actionType==='delay'){$('action-choice').disabled=true;return;}
     const select=$('action-choice'),previous=select.selectedOptions[0]?.dataset.identity;select.replaceChildren();
     if(actionType==='core-app'){
       const seen=new Set();actionChoiceItems=[...apps.filter(a=>a.type==='APPS').map(a=>({type:'ACTIVITY',id:'activity',values:[{id:'1',value:a.id}]})),...storePresets.filter(a=>a.type==='APPS').map(a=>({type:'ACTIVITY',id:'activity',values:[{id:'1',value:a.id}]})),...actionLibrary().filter(a=>a.type==='ACTIVITY')].filter(a=>{const id=a.values?.[0]?.value;if(!id||seen.has(id))return false;seen.add(id);return true;});
-    }else actionChoiceItems=actionLibrary().filter(a=>actionType==='pc-action'?a.type?.startsWith('PC_'):a.type!=='ACTIVITY'&&!a.type?.startsWith('PC_'));
+    }else actionChoiceItems=actionLibrary().filter(a=>actionType==='pc-action'?a.type?.startsWith('PC_'):a.type!=='STUDIO_DELAY'&&a.type!=='ACTIVITY'&&!a.type?.startsWith('PC_'));
     actionChoiceItems.forEach((a,i)=>{option(select,String(i),actionName(a));select.lastChild.dataset.identity=JSON.stringify(a);});
     const match=[...select.options].find(o=>o.dataset.identity===previous);if(match)select.value=match.value;
     select.disabled=!actionChoiceItems.length;$('action-setup-submit').disabled=actionSaving||!actionChoiceItems.length;
@@ -1291,34 +1293,49 @@
   }
   function chooseActionType(type,index=null){
     if(working||actionSaving)return;
-    resetActionComposer();insertActionIndex=index;actionType=type;renderActionLibrary();
-    (type==='website'||type==='program'?$('action-target'):$('action-choice')).focus();
+    resetActionComposer();insertActionIndex=index??(inputScene()?.actions?.length||0);actionType=type;renderActionLibrary();renderSequence();
+    (type==='delay'?$('action-delay-amount'):type==='website'||type==='program'?$('action-target'):$('action-choice')).focus();
+  }
+  function isStudioStep(step){
+    return step.type==='STUDIO_DELAY'||step.type==='ACTIVITY'||Boolean(savedPcAction(step));
+  }
+  function updateSequenceMode(scene){
+    if(scene.actions.length&&scene.actions.every(isStudioStep))scene._studioSequence=true;
+    else delete scene._studioSequence;
+  }
+  function checkSequenceAction(action){
+    const others=(inputScene()?.actions||[]).filter((_,i)=>i!==editingActionIndex);
+    const sequence=[...others,action];
+    if(sequence.some(step=>step.type==='STUDIO_DELAY')&&!sequence.every(isStudioStep))throw new Error('Delay works with Studio PC actions and Core apps. Remove legacy controls from this sequence first.');
   }
   function commitWizardAction(a,artwork=null){
     const edit=editingActionIndex,insert=insertActionIndex;resetActionComposer();
     change(()=>{
       const scene=inputScene(true);scene.actions??=[];
       scene.actions.splice(edit??insert??scene.actions.length,edit===null?0:1,clone(a));
+      updateSequenceMode(scene);
       if(artwork){draft.vivo_screens??={};draft.vivo_screens[moduleSerial]=artwork;}
     });
     $('action-feedback').textContent=edit===null?'Action added.':'Action updated.';
   }
   async function assignReadyAction(action,index=null){
     if(!inputKey||actionSaving||working)return;
-    resetActionComposer();insertActionIndex=index;
+    resetActionComposer();insertActionIndex=index;renderSequence();
     const context=[draft.device_id,current().id,moduleSerial,inputKey].join('|');
     actionSaving=true;updateControls();
     try{
-      const artwork=await prepareVivoPicture(action);
+      checkSequenceAction(action);
+      const artwork=action.type==='STUDIO_DELAY'?null:await prepareVivoPicture(action);
       if(context===[draft?.device_id,current()?.id,moduleSerial,inputKey].join('|'))commitWizardAction(action,artwork);
     }catch(error){$('action-feedback').textContent=error.message;}
     finally{actionSaving=false;updateControls();renderActionLibrary();}
   }
   function editAssignedAction(a,index){
     resetActionComposer();editingActionIndex=index;const saved=savedPcAction(a);
-    actionType=a.type==='ACTIVITY'?'core-app':saved?(saved.kind==='url'?'website':'program'):a.type?.startsWith('PC_')?'pc-action':'existing';
-    renderActionLibrary();
-    if(saved){$('action-target').value=saved.target;$('action-name').value=saved.name;}
+    actionType=a.type==='STUDIO_DELAY'?'delay':a.type==='ACTIVITY'?'core-app':saved?(saved.kind==='url'?'website':'program'):a.type?.startsWith('PC_')?'pc-action':'existing';
+    renderActionLibrary();renderSequence();
+    if(actionType==='delay'){$('action-delay-amount').value=a.amount;$('action-delay-unit').value=a.unit;}
+    else if(saved){$('action-target').value=saved.target;$('action-name').value=saved.name;}
     else{const match=actionChoiceItems.findIndex(item=>JSON.stringify(item)===JSON.stringify(a));if(match>=0)$('action-choice').value=String(match);}
     $('action-step-settings').scrollIntoView({block:'nearest'});
   }
@@ -1326,7 +1343,7 @@
     b.onclick=()=>chooseActionType(b.dataset.actionType);
     draggable(b,{kind:'action-template',type:b.dataset.actionType});
   }
-  $('action-setup-cancel').onclick=()=>{resetActionComposer();renderActionLibrary();};
+  $('action-setup-cancel').onclick=()=>{if(actionSaving)return;resetActionComposer();renderActionLibrary();renderSequence();};
   $('action-browse-program').onclick=async()=>{
     const browse=$('action-browse-program'),context=[draft.device_id,current().id,moduleSerial,inputKey,actionType].join('|');browse.disabled=true;
     try{const data=await(await api('/api/pc/browse',{method:'POST',body:'{}'})).json();if(context===[draft?.device_id,current()?.id,moduleSerial,inputKey,actionType].join('|')&&data.path)$('action-target').value=data.path;}
@@ -1342,10 +1359,16 @@
     actionSaving=true;busy=true;updateControls();$('action-setup-submit').disabled=true;
     try{
       let action;
-      if(actionType==='website'||actionType==='program'){const data=await(await api('/api/pc/actions',{method:'POST',body:JSON.stringify({name,kind,target,device_id:draft.device_id})})).json();pcActions=data.actions;action=pcAction(data.action);}
+      if(actionType==='delay'){
+        const amount=$('action-delay-amount').valueAsNumber,unit=$('action-delay-unit').value;
+        const ms=amount*({ms:1,s:1000,min:60000}[unit]), rounded=Math.round(ms);
+        if(!Number.isSafeInteger(rounded)||rounded<1||Math.abs(ms-rounded)>Number.EPSILON*Math.max(ms,1))throw new Error('Choose a positive duration in whole milliseconds.');
+        action={type:'STUDIO_DELAY',amount,unit};
+      }else if(actionType==='website'||actionType==='program'){const data=await(await api('/api/pc/actions',{method:'POST',body:JSON.stringify({name,kind,target,device_id:draft.device_id})})).json();pcActions=data.actions;action=pcAction(data.action);}
       else action=actionChoiceItems[Number($('action-choice').value)];
       if(!action)throw new Error('Choose an action first.');
-      const artwork=await prepareVivoPicture(action);
+      checkSequenceAction(action);
+      const artwork=action.type==='STUDIO_DELAY'?null:await prepareVivoPicture(action);
       if(context!==[draft?.device_id,current()?.id,moduleSerial,inputKey].join('|'))throw new Error('The selected input changed. Your PC action was saved; choose it under PC action to assign it.');
       commitWizardAction(action,artwork);
     }catch(error){$('action-setup-error').textContent=error.message;}
@@ -1357,11 +1380,20 @@
     if(data.kind==='action-template')chooseActionType(data.type,index);
     if(data.kind==='action-move')moveAction(data.index,index);
   }
-  function moveAction(from,to){resetActionComposer();change(()=>{const list=inputScene().actions;const [a]=list.splice(from,1);list.splice(to>from?to-1:to,0,a);});}
+  function moveAction(from,to){resetActionComposer();change(()=>{const scene=inputScene(),list=scene.actions;const [a]=list.splice(from,1);list.splice(to>from?to-1:to,0,a);updateSequenceMode(scene);});}
   function renderSequence(){
     const box=$('action-sequence');box.replaceChildren();$('assigned-actions').hidden=!inputKey;$('action-input-title').textContent=currentInput()?'Actions for '+currentInput().label:'Assigned actions';
-    const actions=inputScene()?.actions||[];actions.forEach((a,i)=>{const row=el('div','sequence-item');row.append(el('span','step-number',String(i+1).padStart(2,'0')),el('strong','',actionName(a)),el('small','muted',actionDetail(a)));const controls=el('div','sequence-buttons');controls.append(button('Edit',()=>editAssignedAction(a,i)),button('↑',()=>moveAction(i,Math.max(0,i-1))),button('↓',()=>moveAction(i,Math.min(actions.length,i+2))),button('Remove',()=>{resetActionComposer();change(()=>inputScene().actions.splice(i,1));}));row.append(controls);draggable(row,{kind:'action-move',index:i});dropzone(row,(data,event)=>{const bounds=row.getBoundingClientRect();dropAction(data,i+(event.clientY>bounds.top+bounds.height/2?1:0));});box.append(row);});
-    box.append(el('p','action-drop-hint',actions.length?'Drop here to add to the end':'Drop the first action here'));
+    const actions=inputScene()?.actions||[];
+    const pending=actionType&&editingActionIndex===null?insertActionIndex:null;
+    actions.forEach((a,i)=>{const row=el('div','sequence-item');row.append(el('span','step-number',String(i+1+(pending!==null&&i>=pending?1:0)).padStart(2,'0')),el('strong','',actionName(a)),el('small','muted',actionDetail(a)));const controls=el('div','sequence-buttons');controls.append(button('Edit',()=>editAssignedAction(a,i)),button('↑',()=>moveAction(i,Math.max(0,i-1))),button('↓',()=>moveAction(i,Math.min(actions.length,i+2))),button('Remove',()=>{resetActionComposer();change(()=>{const scene=inputScene();scene.actions.splice(i,1);updateSequenceMode(scene);});}));row.append(controls);draggable(row,{kind:'action-move',index:i});dropzone(row,(data,event)=>{const bounds=row.getBoundingClientRect();dropAction(data,i+(event.clientY>bounds.top+bounds.height/2?1:0));});box.append(row);});
+    if(pending!==null){
+      const row=el('div','sequence-item sequence-pending');
+      const label=document.querySelector('[data-action-type="'+actionType+'"] strong').textContent;
+      row.append(el('span','step-number',String(pending+1).padStart(2,'0')),el('strong','',label),el('small','muted','Setup in progress'));
+      box.insertBefore(row,box.children[pending]||null);
+      dropzone(row,data=>dropAction(data,pending));
+    }
+    box.append(el('p','action-drop-hint',actions.length||pending!==null?'Drop here to add to the end':'Drop the first action here'));
   }
   dropzone($('action-sequence'),data=>dropAction(data,inputScene()?.actions?.length||0));
   async function save(profiles=draft.profiles,extra={}){const response=await (await api('/api/editor/draft',{method:'POST',body:JSON.stringify({device_id:draft.device_id,revision:draft.revision,profiles,background_apps:draft.background_apps||[],app_settings:draft.app_settings||{},vivo_screens:draft.vivo_screens||{},compact_profiles:draft.compact_profiles||{},...extra})})).json();draft=response.draft;dirty=false;updateControls();}

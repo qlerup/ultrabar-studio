@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 import socket
 import subprocess
 import threading
@@ -14,6 +15,7 @@ import webbrowser
 
 from flask import jsonify, request, Response
 import bridge
+import sequences
 import widget_images
 from editor import atomic_json, EditError
 
@@ -134,7 +136,39 @@ class Companion:
             self.thread = threading.Thread(target=self.run, daemon=True)
             self.thread.start()
 
-    def handle(self, frame):
+    def execute_pc(self, action):
+        validate_action(action)
+        if action['kind'] == 'url':
+            if not webbrowser.open(action['target']):
+                raise OSError('Browser could not start')
+        else:
+            subprocess.Popen([action['target']], shell=False, cwd=str(Path(action['target']).parent))
+
+    def execute_sequence(self, plan, cancelled, target, device):
+        try:
+            for kind, value in plan:
+                if cancelled.is_set() or self.stop.is_set() or self.server.connection.get('target') != target:
+                    return
+                if kind == 'delay':
+                    # Windows limits the timeout of a single wait. Keep long delays cancellable.
+                    deadline = time.monotonic() + value/1000
+                    while (remaining := deadline-time.monotonic()) > 0:
+                        if cancelled.wait(min(remaining, 86400)):
+                            return
+                elif kind == 'pc':
+                    self.execute_pc(value)
+                elif kind == 'core':
+                    adb = self.server.adb
+                    if adb('-s',target,'shell','getprop','ro.serialno') != device:
+                        raise EditError('Connected Core changed.')
+                    response = adb('-s',target,'shell','am','start','-W','-a','android.intent.action.MAIN',
+                                   '-c','android.intent.category.LAUNCHER','-p',value)
+                    if 'Status: ok' not in response:
+                        raise EditError('Core could not confirm opening the selected app.')
+        except (OSError, ValueError, self.server.DeviceError) as exc:
+            self.status = 'Action sequence stopped: ' + str(exc)
+
+    def handle(self, frame, submit=None):
         if frame.get('act') != 1000000 or frame.get('code') is not None or not isinstance(frame.get('id'), str):
             return None
         data = frame.get('data')
@@ -156,6 +190,23 @@ class Companion:
                 return None
         elif kind == 'PC_CONTROL':
             pc = data.get('payload')
+            if isinstance(pc,dict) and pc.get('action') == 'studioSequence' and isinstance(pc.get('params'),dict):
+                snapshot = self.server.connection.get('snapshot') or {}
+                if submit is None or snapshot.get('device_id') != self.device_id or self.server.connection.get('target') != self.target:
+                    return None
+                key = pc['params'].get('id')
+                actions = next((scene['actions'] for scene in sequences.scenes(snapshot.get('profiles',[]))
+                                if scene.get('_studioSequence') and sequences.identifier(scene['actions']) == key), None)
+                if not actions:
+                    return None
+                if frame['id'] not in self.seen:
+                    plan = sequences.steps(actions,{a['id']:a for a in self.actions() if a.get('device_id') == self.device_id})
+                    if not submit(plan):
+                        self.status = 'All sequence workers are busy'
+                        return None
+                    self.seen[frame['id']] = time.monotonic()
+                    self.seen = {k:t for k,t in self.seen.items() if time.monotonic()-t < 300}
+                return dict(id=frame['id'], act=1000000, code=200, data=dict(type=kind, payload=True))
             if not isinstance(pc, dict) or pc.get('action') != 'studioAction' or not isinstance(pc.get('params'), dict):
                 return None  # Original desktop-client actions are deliberately not executed twice.
             action = next((a for a in self.actions() if a['id'] == pc['params'].get('id') and a.get('device_id') == self.device_id), None)
@@ -164,12 +215,7 @@ class Companion:
             if frame['id'] not in self.seen:
                 self.seen[frame['id']] = time.monotonic()
                 self.seen = {key: stamp for key, stamp in self.seen.items() if time.monotonic()-stamp < 300}
-                validate_action(action)  # Check the local path still exists at execution time.
-                if action['kind'] == 'url':
-                    if not webbrowser.open(action['target']):
-                        raise OSError('Browser could not start')
-                else:
-                    subprocess.Popen([action['target']], shell=False, cwd=str(Path(action['target']).parent))
+                self.execute_pc(action)
                 self.status = 'Connected · last action: '+action['name']
             payload = True
         else:
@@ -179,9 +225,18 @@ class Companion:
     def run(self):
         self.metrics.sample()
         while not self.stop.is_set():
+            cancelled = threading.Event()
+            pool = ThreadPoolExecutor(max_workers=8)
+            slots = threading.BoundedSemaphore(8)
             try:
                 with bridge.Stream(self.target, self.server.adb, self.server.ROOT) as stream:
                     self.status = 'Connected · PC actions and hardware readings ready'
+                    def submit(plan):
+                        if not slots.acquire(blocking=False):
+                            return False
+                        task = pool.submit(self.execute_sequence,plan,cancelled,self.target,self.device_id)
+                        task.add_done_callback(lambda done: slots.release())
+                        return True
                     heartbeat = time.monotonic()
                     while not self.stop.is_set():
                         if time.monotonic()-heartbeat >= 10:
@@ -192,14 +247,17 @@ class Companion:
                         except socket.timeout:
                             continue
                         try:
-                            response = self.handle(frame)
+                            response = self.handle(frame,submit)
                             if response:
                                 stream.send(response)
                         except (OSError, ValueError):
                             self.status = 'Connected · a PC action failed; check its program path or default browser'
             except Exception:
                 self.status = 'PC connection lost · reconnecting'
-                self.stop.wait(3)
+            finally:
+                cancelled.set()
+                pool.shutdown(wait=True, cancel_futures=True)
+            self.stop.wait(3)
         self.status = 'PC companion disconnected'
 
 def register_pc(server):

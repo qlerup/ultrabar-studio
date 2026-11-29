@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.61 Windows
+# UltraBar Studio — 0.52.62 Windows
+
+## 0.52.62 update
+
+Dropping an action template immediately shows its position in the sequence while you configure it. Cancel removes the pending row. Use Delay with a duration in milliseconds, seconds or minutes. For Studio-managed sequences the selected input triggers the PC once. Studio runs the saved steps in order and sends Core app launches to the connected Core. Keep Studio connected. Disconnecting cancels pending steps. Legacy device actions retain their native execution path and cannot be mixed with Studio Delay. Studio runs independent button sequences concurrently.
 
 ## 0.52.61 update
 

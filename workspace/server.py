@@ -121,6 +121,8 @@ def read_snapshot(target):
     device_id = adb('-s', target, 'shell', 'getprop', 'ro.serialno') or target
     raw = adb('-s', target, 'exec-out', 'cat', PREFERENCES, binary=True)
     data = parse_profiles(raw)
+    from sequences import expand
+    expand(DATA_DIR, device_id, data["profiles"])
     digest, backup = save_profile_backup(raw)
     snapshot = {'target': target, 'model': model, 'read_at': datetime.now(timezone.utc).isoformat(),
                 'sha256': digest, 'backup': backup, 'profiles': data['profiles'], 'device_id': device_id,

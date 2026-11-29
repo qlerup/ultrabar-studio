@@ -156,6 +156,13 @@ class ActionWizardTests(unittest.TestCase):
             library = page.locator('#action-ready')
             calculator = library.get_by_role('button', name='Launch Calculator', exact=True)
             volume = library.get_by_role('button', name='Volume up', exact=True)
+            page.locator('[data-action-type="website"]').drag_to(sequence.locator('.action-drop-hint'))
+            expect(rows).to_have_count(1)
+            expect(rows.first).to_contain_text('Open website')
+            expect(rows.first).to_contain_text('Setup in progress')
+            expect(sequence).not_to_contain_text('Drop the first action here')
+            page.locator('#action-setup-cancel').click()
+            expect(rows).to_have_count(0)
             calculator.drag_to(sequence.locator('.action-drop-hint'))
             expect(rows).to_have_count(1)
             volume.drag_to(sequence.locator('.action-drop-hint'))
@@ -163,6 +170,9 @@ class ActionWizardTests(unittest.TestCase):
             rows.last.drag_to(rows.first, target_position=dict(x=10, y=3))
             expect(rows.first).to_contain_text('Volume up')
             page.locator('[data-action-type="website"]').drag_to(rows.first, target_position=dict(x=10,y=3))
+            expect(rows).to_have_count(3)
+            expect(rows.first).to_contain_text('Open website')
+            expect(rows.nth(1).locator('.step-number')).to_have_text('02')
             def assert_desktop_columns():
                 left, center, right = [page.locator(selector).bounding_box() for selector in
                                        ('#action-step-type', '#assigned-actions', '#action-step-settings')]
@@ -205,7 +215,8 @@ class ActionWizardTests(unittest.TestCase):
             page.locator('#action-target').fill('file:///invalid.exe')
             page.locator('#action-setup-submit').click()
             expect(page.locator('#action-setup-error')).to_contain_text('http://')
-            expect(page.locator('#action-sequence .sequence-item')).to_have_count(1)
+            expect(page.locator('#action-sequence .sequence-pending')).to_have_count(1)
+            expect(page.locator('#action-sequence .sequence-item')).to_have_count(2)
             page.locator('#action-target').fill('https://example.com/docs')
             page.locator('#action-name').fill('Documentation')
             pending=[]
@@ -286,6 +297,27 @@ class ActionWizardTests(unittest.TestCase):
             expect(page.locator('#action-config')).not_to_be_visible()
             page.locator('#action-devices [data-layout-key="0000000000000001"]').click()
             expect(page.locator('#action-step-type')).not_to_be_visible()
+
+    def test_delay_is_visible_on_drop_and_keeps_unit_in_saved_sequence(self):
+        with sync_playwright() as pw, self.workspace(pw,empty=True) as (page,host,*_):
+            page.locator('#action-devices [data-layout-key="0000000000000001"]').click()
+            page.locator('[data-input-key="0:singleClick"]').click()
+            sequence = page.locator('#action-sequence')
+            page.locator('[data-action-type="delay"]').drag_to(sequence.locator('.action-drop-hint'))
+            expect(sequence.locator('.sequence-pending')).to_contain_text('Delay')
+            for idx,(amount,unit) in enumerate([('250','ms'),('1.5','s'),('2','min')]):
+                if idx:
+                    sequence.get_by_role('button',name='Edit',exact=True).click()
+                page.locator('#action-delay-amount').fill(amount)
+                page.locator('#action-delay-unit').select_option(unit)
+                page.locator('#action-setup-submit').click()
+                expect(sequence.locator('.sequence-item')).to_have_count(1)
+                expect(sequence).to_contain_text(amount+' '+unit)
+            page.locator('#draft-save').click()
+            data=page.request.get('http://'+host+'/api/editor',headers={'X-Studio-Token':server.SESSION_TOKEN}).json()
+            scene=data['draft']['profiles'][0]['module'][1]['config']['button']['singleClick']
+            self.assertTrue(scene['_studioSequence'])
+            self.assertEqual(scene['actions'],[dict(type='STUDIO_DELAY',amount=2,unit='min')])
 
     def test_empty_actions_and_cancel_do_not_change_draft(self):
         with sync_playwright() as pw, self.workspace(pw,empty=True) as (page,host,root,program,picker,legacy):

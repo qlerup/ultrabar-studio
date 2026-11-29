@@ -556,6 +556,10 @@ def register_editor(server):
                 raise EditError('Invalid profile deletion.')
             permitted = set(draft.get('restored_profile_removals', ())) | set(removals)
             validate(profiles, base, permitted)
+            from sequences import scenes, steps
+            for scene in scenes(profiles):
+                if scene.get('_studioSequence') or any(isinstance(a,dict) and a.get('type')=='STUDIO_DELAY' for a in scene['actions']):
+                    steps(scene['actions'], {a['id']:a for a in server.companion.actions() if a.get('device_id') == snapshot['device_id']})
             draft['restored_profile_removals'] = sorted(permitted - {p['id'] for p in profiles})
             compact_profiles = validate_compact_profiles(body.get('compact_profiles', draft['compact_profiles']), profiles, server.store.records())
             candidate=dict(profiles=profiles,background_apps=body.get('background_apps',draft.get('background_apps',[])),app_settings=body.get('app_settings',draft.get('app_settings',{})))
@@ -634,7 +638,8 @@ def register_editor(server):
             vivo.validate(draft.get('vivo_screens',{}),draft['profiles'])
             package_plan=server.store.deployment_plan(draft['profiles'],draft.get('background_apps',[]))
             server.store.update_widget_versions(draft['profiles'],package_plan)
-            payload = to_wire(draft['profiles'])
+            from sequences import compile_profiles, expand
+            payload = to_wire(compile_profiles(server, draft['profiles'], draft['device_id']))
             stage('Reading Core settings and creating a backup…')
             latest = server.read_snapshot(server.connection['target'])  # Also saves original XML before any write.
             if latest['device_id'] != draft['device_id']:
@@ -725,7 +730,7 @@ def register_editor(server):
                 server.native_widgets.prepare(draft['profiles'], target, core_layouts)
             if overwrite:
                 raw = server.adb('-s', server.connection['target'], 'exec-out', 'cat', server.PREFERENCES, binary=True)
-                before_write = digest(server.parse_profiles(raw)['profiles'])
+                before_write = digest(expand(server.DATA_DIR, draft['device_id'], server.parse_profiles(raw)['profiles']))
                 if before_write != core_hash:
                     return deploy_conflict(before_write)
             acknowledged = True
@@ -749,7 +754,7 @@ def register_editor(server):
                         time.sleep(.4)
                     try:
                         raw = server.adb('-s', server.connection['target'], 'exec-out', 'cat', server.PREFERENCES, binary=True)
-                        actual = server.parse_profiles(raw)['profiles']
+                        actual = expand(server.DATA_DIR, draft['device_id'], server.parse_profiles(raw)['profiles'])
                         if matches(draft['profiles'], actual):
                             verified = actual
                             break

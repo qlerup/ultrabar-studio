@@ -399,6 +399,57 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/editor/deploy',headers={'Host':'127.0.0.1:8741'},json={}).status_code,403)
 
 
+class SequenceTests(unittest.TestCase):
+    def test_trigger_executes_confirmed_local_plan_in_order_once(self):
+        import sequences
+        import threading
+        import time
+        from unittest.mock import Mock
+        source = profiles()
+        scene = next(sequences.scenes(source))
+        scene['_studioSequence'] = True
+        saved = dict(id='pc-id',kind='url',name='Website',target='https://example.org',device_id='device')
+        pc_action = dict(type='PC_CONTROL',values=[dict(id='1',value=dict(output=10,payload=dict(action='studioAction',params=dict(id='pc-id'))))])
+        scene['actions'][:0] = [pc_action,dict(type='STUDIO_DELAY',amount=0.025,unit='s')]
+        with tempfile.TemporaryDirectory() as tmp, patch.object(server,'DATA_DIR',Path(tmp)), patch.dict(server.connection,target='target',snapshot=dict(device_id='device',profiles=source)):
+            companion = pc.Companion(server)
+            companion.target, companion.device_id = 'target','device'
+            with patch.object(server,'companion',companion), patch.object(companion,'actions',return_value=[saved]):
+                wire = sequences.compile_profiles(server,source,'device')
+                rows = next(sequences.scenes(wire))['actions']
+                self.assertEqual(len(rows),1)
+                payload = sequences.control(rows[0])
+                self.assertEqual(payload['action'],'studioSequence')
+                self.assertEqual(sequences.expand(Path(tmp),'device',deepcopy(wire)),source)
+                self.assertEqual(sequences.expand(Path(tmp),'other',deepcopy(wire)),wire)
+                event=dict(act=1000000,id='one',data=dict(type='PC_CONTROL',payload=payload))
+                submit=Mock(return_value=True)
+                self.assertEqual(companion.handle(event,submit)['code'],200)
+                companion.handle(event,submit)
+                submit.assert_called_once()
+                plan=submit.call_args.args[0]
+                times=[]
+                def adb(*args):
+                    times.append(time.monotonic())
+                    return 'device' if args[-1]=='ro.serialno' else 'Status: ok'
+                with patch.object(server,'adb',side_effect=adb) as call, patch.object(companion,'execute_pc',side_effect=lambda action:times.append(time.monotonic())):
+                    companion.execute_sequence(plan,threading.Event(),'target','device')
+                    self.assertEqual(call.call_args.args[-1],'com.app')
+                    self.assertGreaterEqual(times[1]-times[0],.024)
+                    cancel=threading.Event()
+                    t=threading.Thread(target=companion.execute_sequence,args=([('delay',60000),plan[-1]],cancel,'target','device'))
+                    t.start();cancel.set();t.join(1)
+                    self.assertFalse(t.is_alive())
+                    self.assertEqual(call.call_count,2)
+
+    def test_delay_units_preserve_millisecond_precision(self):
+        import sequences
+        for amount,unit,ms in [(1,'ms',1),(1.001,'s',1001),(.5,'min',30000)]:
+            self.assertEqual(sequences.duration(dict(amount=amount,unit=unit)),ms)
+        for amount,unit in [(0,'ms'),(.5,'ms'),(-1,'s'),(1,'hours')]:
+            with self.assertRaises(editor.EditError):sequences.duration(dict(amount=amount,unit=unit))
+
+
 class PcTests(unittest.TestCase):
     def test_url_validation_rejects_commands_and_credentials(self):
         for url in ['file:///C:/x.exe','javascript:alert(1)','https://user:pass@example.com','https://example.com\nfoo']:

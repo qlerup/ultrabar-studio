@@ -181,3 +181,5 @@ body.editing>.sidebar~main>.heading,body.editing .connect-panel,body.editing #di
 
 .canvas-widget.native-preview:has(.ha-lamp-face){padding:0;display:block}
 .ha-lamp-face{width:100%;height:100%;display:block;pointer-events:none}
+
+.sequence-item.sequence-pending{border:1px dashed var(--accent,#b8b0ff)}
