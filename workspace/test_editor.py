@@ -471,6 +471,33 @@ class SequenceTests(unittest.TestCase):
 
 
 class PcTests(unittest.TestCase):
+    def test_native_dial_get_and_set_volume(self):
+        companion=pc.Companion(server)
+        frame=dict(id='dial',act=1000000,data=dict(type='GET_VOLUME'))
+        with patch.object(pc,'windows_volume',return_value=44) as volume:
+            self.assertEqual(companion.handle(frame)['data']['payload'],44)
+            volume.assert_called_once_with()
+            frame['data']=dict(type='SET_VOLUME',payload=49)
+            companion.handle(frame)
+            volume.assert_called_with(49)
+            frame['data']['payload']=120
+            self.assertIsNone(companion.handle(frame))
+            self.assertEqual(volume.call_count,2)
+
+    def test_knob_migration_and_cleared_direction_readback(self):
+        left=dict(productId='KNOB_KEY',config={d:dict(actions=[dict(type='STUDIO_VOLUME',destination='pc',operation=op)])
+                                               for d,op in [('clockwise','up'),('counterclockwise','down')]})
+        right=dict(productId='KNOB_KEY',config={})
+        expected=[dict(module=[left,right])]
+        editor.migrate_knob_turns(expected)
+        native=dict(id='pc:volume',type='PC_VOLUME')
+        self.assertEqual(left['config'],dict(clockwise=native,counterclockwise=native))
+        actual=deepcopy(expected)
+        actual[0]['module'][1]['config']['counterclockwise']=native
+        self.assertFalse(editor.matches(expected,actual))
+        actual[0]['module'][1]['config']['counterclockwise']={}
+        self.assertTrue(editor.matches(expected,actual))
+
     def test_url_validation_rejects_commands_and_credentials(self):
         for url in ['file:///C:/x.exe','javascript:alert(1)','https://user:pass@example.com','https://example.com\nfoo']:
             with self.assertRaises(editor.EditError):pc.validate_action(dict(name='Test',kind='url',target=url))

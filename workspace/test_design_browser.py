@@ -102,10 +102,10 @@ class DesignTests(unittest.TestCase):
       page.locator('#action-devices [data-layout-key="0000000000000003"]').click()
       page.get_by_role("button",name="Dial",exact=True).locator("span").click()
       expect(page.locator("#action-input-choices button")).to_have_count(2)
-      page.locator('[data-input-key="knob:clockwise"]').click()
-      page.locator('[data-action-type="core-app"]').click()
-      page.locator('#action-setup-submit').click()
-      expect(page.locator('#action-sequence .sequence-item')).to_have_count(1)
+      for direction in ('clockwise','counterclockwise'):
+        page.locator(f'[data-input-key="knob:{direction}"]').click()
+        expect(page.locator('#action-board')).to_be_hidden()
+        page.locator('#knob-turn-binding').select_option('volume')
       page.locator('#action-devices [data-layout-key="0000000000000005"]').click()
       expect(page.locator('#action-devices [data-layout-key="0000000000000005"]')).to_have_class('hardware-unit knob_key is-offline action-device-selected')
       expect(page.locator('#action-sequence .sequence-item')).to_have_count(0)
@@ -319,7 +319,8 @@ class DesignTests(unittest.TestCase):
       dot_buttons={b['keyCode']:b for b in module_map['0000019F2B129C2C']['config']}
       assert dot_buttons[2]['doubleClick']['actions']
       assert dot_buttons[0]['singleClick']['actions']
-      assert module_map['0000000000000003']['config']['clockwise']['actions']
+      for direction in ('clockwise','counterclockwise'):
+        assert module_map['0000000000000003']['config'][direction]==dict(type='PC_VOLUME',id='pc:volume')
       assert module_map['0000000000000002']['config'][0]['longPress']['actions']
       assert module_map['0000000000000005']['config']['button']['singleClick']['actions']
       assert module_map['0000000000000004']['config'][0]['mode']==2

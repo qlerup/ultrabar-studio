@@ -101,6 +101,26 @@ def validate_action(data):
     return dict(id=uuid.uuid4().hex, name=data['name'].strip(), kind=data['kind'], target=target)
 
 
+def windows_volume(level=None):
+    import comtypes
+    from pycaw.pycaw import AudioUtilities
+
+    comtypes.CoInitialize()
+    try:
+        speakers = AudioUtilities.GetSpeakers()
+        if speakers is None:
+            raise OSError('No Windows playback device is available.')
+        endpoint = speakers.EndpointVolume
+        try:
+            if level is not None:
+                endpoint.SetMasterVolumeLevelScalar(level / 100, None)
+            return round(endpoint.GetMasterVolumeLevelScalar() * 100)
+        finally:
+            del endpoint, speakers
+    finally:
+        comtypes.CoUninitialize()
+
+
 class Companion:
     def __init__(self, server):
         self.server = server
@@ -186,7 +206,14 @@ class Companion:
             return None
         kind = data.get('type')
         payload = None
-        if kind in ('CPU', 'MEMORY', 'STORAGE'):
+        if kind == 'GET_VOLUME':
+            payload = windows_volume()
+        elif kind == 'SET_VOLUME':
+            level = data.get('payload')
+            if type(level) is not int or not 0 <= level <= 100:
+                return None
+            payload = windows_volume(level)
+        elif kind in ('CPU', 'MEMORY', 'STORAGE'):
             metrics = self.metrics.sample()
             if kind == 'STORAGE':
                 total = sum(d['total_gb'] for d in metrics['disks'])

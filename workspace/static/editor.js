@@ -1369,14 +1369,33 @@
     }
     if(focused)[...box.children].find(b=>b.dataset.inputKey===focused)?.focus({preventScroll:true});
     $('action-step-type').hidden=!inputKey;
-    $('action-board').hidden=!inputKey;
+    const turn=inputKey.startsWith('knob:');
+    $('action-board').hidden=!inputKey||turn;
+    $('knob-turn-settings').hidden=!turn;
+    if(turn){
+      const binding=m.config?.[inputKey.split(':')[1]],select=$('knob-turn-binding');
+      $('knob-turn-title').textContent=currentInput().label;
+      select.replaceChildren();option(select,'','Unassigned');option(select,'volume',inputKey==='knob:clockwise'?'PC volume up':'PC volume down');
+      if(binding?.type==='PC_VOLUME')select.value='volume';
+      else if(binding&&Object.keys(binding).length){option(select,'existing',binding.actions?'Previous action sequence (unsupported)':binding.type||'Existing binding');select.value='existing';select.lastChild.disabled=true;}
+    }
     renderActionLibrary();renderSequence();
   }
+  $('knob-turn-binding').onchange=event=>{
+    if(!inputKey.startsWith('knob:')||working||actionSaving)return;
+    const volume=event.target.value==='volume',direction=inputKey.split(':')[1];
+    change(()=>{
+      let m=current().module.find(m=>m.serialNo===moduleSerial);
+      if(!m){m={serialNo:moduleSerial,productId:'KNOB_KEY',config:{}};current().module.push(m);}
+      if(volume)m.config[direction]={type:'PC_VOLUME',id:'pc:volume'};
+      else delete m.config[direction];
+    });
+  };
   function inputScene(create=false){
     if(!inputKey||!moduleSerial)return null;
     let m=current().module.find(m=>m.serialNo===moduleSerial);if(!m&&create){const meta=modules().find(m=>m.serialNo===moduleSerial);if(!meta)return null;m={serialNo:meta.serialNo,productId:meta.productId,config:meta.productId==='KNOB_KEY'?{}:[]};current().module.push(m);}if(!m)return null;
     const [key,kind]=inputKey.split(':');
-    if(key==='knob'){if(!m.config[kind]&&create)m.config[kind]={actions:[],name:kind,type:'MANUAL',enabled:false,show:false};return m.config[kind];}
+    if(key==='knob')return null;
     if(key==='sense'){let scene=m.config.find(s=>s.mode===Number(kind));if(!scene&&create){scene={mode:Number(kind),actions:[],name:'Tap event '+(Number(kind)+1),type:'MANUAL',enabled:false,show:false};m.config.push(scene);}return scene;}
     let slot=m.productId==='KNOB_KEY'?m.config.button:m.config.find(s=>s.keyCode===Number(key));
     if(!slot&&create){slot={keyCode:Number(key)};if(m.productId==='VIVO_CUBE')slot.widgetType=1;if(m.productId==='KNOB_KEY')m.config.button=slot;else m.config.push(slot);}

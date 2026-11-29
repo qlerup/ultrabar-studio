@@ -245,6 +245,22 @@ def validate_background(value):
         elif not isinstance(settings,dict) or set(settings)-{'launch'} or type(settings.get('launch',True)) is not bool:raise EditError('Invalid background app settings.')
 
 
+def migrate_knob_turns(profiles):
+    for profile in profiles:
+        for module in profile.get('module', []):
+            if module.get('productId') != 'KNOB_KEY':
+                continue
+            config = module['config']
+            for direction, operation in [('clockwise','up'), ('counterclockwise','down')]:
+                binding = config.get(direction)
+                if not isinstance(binding, dict):
+                    continue
+                if binding.get('actions') == [dict(type='STUDIO_VOLUME', destination='pc', operation=operation)]:
+                    config[direction] = dict(id='pc:volume', type='PC_VOLUME')
+                elif binding.get('actions') == []:
+                    del config[direction]
+
+
 def load_draft(server, snapshot):
     path = draft_path(server, snapshot['device_id'])
     if path.exists():
@@ -255,6 +271,7 @@ def load_draft(server, snapshot):
         if 'compact_profiles' not in draft:
             draft['compact_profiles'] = saved_compact_profiles(server, snapshot)
         server.store.migrate_bambu_draft(draft)
+        migrate_knob_turns(draft['profiles'])
         return draft
     draft = fresh_draft(snapshot)
     draft['background_apps']=saved_background(server,snapshot['device_id'])
@@ -332,6 +349,10 @@ def validate(profiles, base, restored_removals=()):
             elif m['productId'] == 'KNOB_KEY':
                 if not isinstance(m['config'], dict):
                     raise EditError('KnobKey configuration must be an object.')
+                for direction in ('clockwise','counterclockwise'):
+                    binding = m['config'].get(direction)
+                    if isinstance(binding,dict) and 'actions' in binding:
+                        raise EditError(f"KnobKey {m['serialNo'][-6:]} {direction} needs a dial binding. Open that direction and choose PC volume or clear it.")
             else:
                 if not isinstance(m['config'], list) or len(m['config']) > 128:
                     raise EditError('Module inputs must be a list of at most 128 slots.')
@@ -418,6 +439,14 @@ def matches(expected, actual):
     if isinstance(expected, dict):
         if not isinstance(actual, dict):
             return False
+        if expected.get('productId') == 'KNOB_KEY':
+            wanted, stored = expected.get('config'), actual.get('config')
+            if not isinstance(wanted,dict) or not isinstance(stored,dict):
+                return False
+            for direction in ('clockwise','counterclockwise'):
+                # LineOS can return an empty object for an unassigned turn.
+                if not (wanted.get(direction) or {}).get('type') and (stored.get(direction) or {}).get('type'):
+                    return False
         return all(k in ('@type', 'isExecuting') or
                    (k == 'id' and 'mode' in expected and 'actions' in expected) or
                    (k in actual and matches(v, actual[k])) for k, v in expected.items())

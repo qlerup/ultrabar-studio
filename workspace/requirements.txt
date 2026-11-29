@@ -4,3 +4,5 @@ waitress>=3.0,<4
 frida==16.7.19
 
 Pillow==12.3.0
+
+pycaw==20251023; sys_platform == "win32"

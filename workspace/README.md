@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.71 Windows
+# UltraBar Studio — 0.52.72 Windows
+
+## 0.52.72 update
+
+KnobKey dial turns use native PC volume bindings. Studio reads and adjusts the Windows playback volume, and restores compatible volume assignments from older drafts.
 
 ## 0.52.71 update
 
