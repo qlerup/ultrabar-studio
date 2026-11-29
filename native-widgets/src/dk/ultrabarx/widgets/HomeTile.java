@@ -87,7 +87,10 @@ final class HomeTile {
         c.drawColor(Color.parseColor(spec.optString("background","#192325")));
         foreground=Color.parseColor(spec.optString("textColor","#eef6f2"));accent=Color.parseColor(spec.optString("accent","#94d9bb"));
         boolean hideName=spec.optBoolean("hideDisplayName",false),small=view.getHeight()<160;
-        if(!hideName)label(c,spec.optString("_cardTitle"),12,24,small?20:16,foreground);
+        String title=spec.optString("_cardTitle");
+        boolean customTitle=spec.optBoolean("haCustomTitle",!title.isEmpty() && !"Home Assistant".equals(title) && !"Home Assistent Sync".equals(title));
+        if(!customTitle)title=entity==null?spec.optString("haEntityName",spec.optString("entityId",title)):entity.optString("name",title);
+        if(!hideName)label(c,title,12,24,small?20:16,foreground);
         boolean lamp="light".equals(entity==null?spec.optString("haDomain"):entity.optString("domain"));
         if(lamp)drawLamp(c,entity==null?"unavailable":entity.optString("state"),hideName,small);
         if(entity==null){if(!lamp)label(c,spec.optString("entityId").isEmpty()?"Choose entity in Studio":"Offline",12,94,24,foreground);c.restore();return;}

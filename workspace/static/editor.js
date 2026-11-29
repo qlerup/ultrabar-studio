@@ -705,6 +705,13 @@
       {day:'numeric',month:'short'}:{weekday:'short',day:'numeric',month:'short',year:'numeric'})));
     card.replaceChildren(board);
   }
+  function homeTitle(w,spec,row){
+    const custom=spec.haCustomTitle??(!!w.name&&!['Home Assistant','Home Assistent Sync'].includes(w.name));
+    return custom?w.name:(row?.name||spec.haEntityName||spec.entityId||w.name||'Home Assistant');
+  }
+  function homeRow(spec){
+    return haCatalog?.connection===spec.haConnection?haCatalog?.entities?.find(r=>r.entity_id===spec.entityId):null;
+  }
   function renderLampPreview(card,spec,row,title){
     const state=row?.state||'unavailable', lit=state==='on';
     const known=lit||state==='off', caption=known?(lit?'On':'Off'):(state==='unknown'?'Unknown':'Offline');
@@ -742,8 +749,8 @@
   function renderNativePreview(w,card){
     const spec=nativeSpec(w);card.classList.add('native-preview');card.style.backgroundColor=w.bgColor||'#192325';card.style.color=spec.textColor||'#eef6f2';card.style.setProperty('--widget-accent',spec.accent);
     if(spec.kind==='homeassistant'){
-      const row=haCatalog?.entities?.find(r=>r.entity_id===spec.entityId && spec.haConnection===haCatalog.connection);
-      const title=w.name??'';
+      const row=homeRow(spec);
+      const title=homeTitle(w,spec,row);
       if((row?.domain||spec.haDomain)==='light')renderLampPreview(card,spec,row,title);
       else {
         card.replaceChildren();
@@ -1042,10 +1049,10 @@
         input.value=value||'';input.onchange=()=>change(()=>apply(input.value));label(text,input);
       }
       select('Entity type',[...new Set(rows.map(r=>r.domain))].sort().map(d=>[d,d]),spec.haDomain,d=>{
-        spec.haDomain=d;delete spec.entityId;delete spec.haConnection;
+        spec.haDomain=d;delete spec.entityId;delete spec.haConnection;delete spec.haEntityName;
       });
       select('Entity',rows.filter(r=>r.domain===spec.haDomain).map(r=>[r.entity_id,r.name+' · '+r.entity_id]),spec.entityId,id=>{
-        spec.entityId=id;spec.haConnection=haCatalog.connection;
+        spec.entityId=id;spec.haConnection=haCatalog.connection;spec.haEntityName=homeRow(spec)?.name||'';
       });
       if(spec.entityId&&!rows.some(r=>r.entity_id===spec.entityId))status.textContent='Selected entity is unavailable.';
     }
@@ -1053,7 +1060,7 @@
       status.textContent='Connecting…';
       try {const data=await(await api('/api/home-assistant/catalog',options)).json();
         haCatalog=data;if(!box.isConnected)return;status.textContent=data.connection?'Connected':'Enter your Home Assistant connection.';
-        draw();renderCanvas();
+        draw();renderCanvas();syncHomeNameField();
       } catch(error){status.textContent=error.message;}
     }
     draw();if(!haCatalog)load();
@@ -1063,7 +1070,13 @@
     const panel=$('widget-properties');panel.replaceChildren(el('h3','','Widget settings'));const w=current().homeData[widgetIndex];if(!w){panel.append(el('p','muted','Select a card to edit it.'));return;}
     const spec=nativeSpec(w),shortcut=pcWidgetSpec(w);
     const packagePanel=spec&&studioBinding(spec)?.descriptor.api===2;
-    panel.append(el('span','badge',spec?'Studio widget':shortcut?(shortcut.kind==='url'?'Website':'PC app'):w.type),field('Display name',w.name||'',v=>change(()=>w.name=v)));
+    panel.append(el('span','badge',spec?'Studio widget':shortcut?(shortcut.kind==='url'?'Website':'PC app'):w.type));
+    if(spec?.kind==='homeassistant'){
+      const nameField=field('Display name',homeTitle(w,spec,homeRow(spec)),v=>change(()=>{
+        spec.haCustomTitle=!!v.trim();w.name=v.trim()||spec.haEntityName||spec.entityId||'Home Assistent Sync';
+      }));
+      nameField.querySelector('input').id='ha-display-name';panel.append(nameField);
+    }else panel.append(field('Display name',w.name||'',v=>change(()=>w.name=v)));
     if(!packagePanel)panel.append(field('Background color',/^#[a-f0-9]{6}$/i.test(w.bgColor)?w.bgColor:(spec?'#192325':'#202a2b'),v=>change(()=>w.bgColor=v),'color'));
     if(spec){
       if(!packagePanel)panel.append(field('Text color',spec.textColor||'#eef6f2',v=>change(()=>spec.textColor=v),'color'),field('Accent color',spec.accent,v=>change(()=>spec.accent=v),'color'));
@@ -1357,6 +1370,10 @@
     const spec=nativeSpec(widget);
     return spec?['cpu','memory','gpu','disk'].includes(spec.kind):['CPU','MEMORY','STORAGE'].includes(widget.type);
   }
+  function syncHomeNameField(){
+    const w=current()?.homeData[widgetIndex], spec=w&&nativeSpec(w), input=$('ha-display-name');
+    if(spec?.kind==='homeassistant' && input && input!==document.activeElement)input.value=homeTitle(w,spec,homeRow(spec));
+  }
   let homeRequest=false;
   async function refreshHomePreviews(){
     if(homeRequest||drag||!current()?.homeData.some(w=>nativeSpec(w)?.kind==='homeassistant'))return;
@@ -1368,6 +1385,7 @@
     }catch{if(haCatalog===previous&&previous)haCatalog={...previous,entities:[]};}
     finally{homeRequest=false;}
     if(drag||working||!current()||mode!=='layout')return;
+    syncHomeNameField();
     $('core-canvas').querySelectorAll('.canvas-widget').forEach((card,i)=>{
       const w=current().homeData[i];if(w&&nativeSpec(w)?.kind==='homeassistant')renderNativePreview(w,card);
     });
