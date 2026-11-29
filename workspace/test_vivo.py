@@ -60,29 +60,31 @@ class VivoTests(unittest.TestCase):
         with patch.object(vivo,'build_opener',return_value=opener):vivo.upload(server,'target',SERIAL,raw)
         self.assertIn('serialNo='+SERIAL,opener.open.call_args.args[0].full_url)
         self.assertEqual(server.adb.call_args.args,('-s','target','forward','--remove','tcp:50000'))
-        opener.open.return_value=io.BytesIO(b'{"state":-1}')
-        with patch.object(vivo,'build_opener',return_value=opener),self.assertRaises(EditError):vivo.upload(server,'target',SERIAL,raw)
+        opener.open.return_value=io.BytesIO(b'{"state":-1,"msg":"file write fail"}')
+        with patch.object(vivo,'build_opener',return_value=opener),self.assertRaisesRegex(EditError,"file write fail"):vivo.upload(server,'target',SERIAL,raw)
 
-    def test_confirmed_firmware_timeout_retries_the_same_archive_once(self):
+    def test_confirmed_firmware_timeouts_retry_the_same_archive_with_backoff(self):
         raw = vivo.build_package(None)
         def adb(*args, **kwargs):
             if 'forward' in args:return '50000'
             return raw if kwargs.get('binary') else str(len(raw))
         server = SimpleNamespace(adb=Mock(side_effect=adb))
         response = b'{"state":-1,"message":"timeout"}'
-        for second in (b'{"state":200}', response):
-            with self.subTest(second=second):
+        for final in (b'{"state":200}', response):
+            with self.subTest(final=final):
                 opener, stage = Mock(), Mock()
-                opener.open.side_effect = [io.BytesIO(response), io.BytesIO(second)]
-                with patch.object(vivo, 'build_opener', return_value=opener):
-                    if second == response:
-                        with self.assertRaisesRegex(EditError, 'timed out twice'):
+                firmware = b'{"state":-1,"msg":"write timeout","data":null}'
+                opener.open.side_effect = [io.BytesIO(r) for r in (firmware, response, firmware, final)]
+                with patch.object(vivo, 'build_opener', return_value=opener), patch.object(vivo.time, 'sleep') as wait:
+                    if final == response:
+                        with self.assertRaisesRegex(EditError, 'after 4 attempts'):
                             vivo.upload(server, 'target', SERIAL, raw, stage)
                     else:
                         vivo.upload(server, 'target', SERIAL, raw, stage)
-                self.assertEqual(opener.open.call_count, 2)
+                self.assertEqual(opener.open.call_count, 4)
                 self.assertIs(opener.open.call_args_list[0].args[0], opener.open.call_args_list[1].args[0])
-                stage.assert_called_once()
+                self.assertEqual(stage.call_count, 3)
+                self.assertEqual([c.args[0] for c in wait.call_args_list], [1, 2, 4])
     def test_deploy_serializes_artwork_with_sync_and_restores_after_failure(self):
         for fail in (False,True):
             with self.subTest(failed_upload=fail),tempfile.TemporaryDirectory() as tmp:

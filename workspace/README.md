@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.58 Windows
+# UltraBar Studio — 0.52.59 Windows
+
+## 0.52.59 update
+
+Studio recognizes VivoCube firmware write timeouts during Deploy and waits between up to four attempts to apply the screen artwork.
 
 ## 0.52.58 update
 

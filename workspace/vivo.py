@@ -72,19 +72,24 @@ def upload(server,target,serial,raw,stage=lambda message:None):
         body=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{serial}.tgz"\r\nContent-Type: application/gzip\r\n\r\n'.encode()+raw+f'\r\n--{boundary}--\r\n'.encode())
         request=Request('http://127.0.0.1:'+port+'/upload?'+urlencode(dict(serialNo=serial)),data=body,headers={'Content-Type':'multipart/form-data; boundary='+boundary},method='POST')
         opener=build_opener(ProxyHandler({}),NoRedirect)
-        for attempt in range(2):
+        # Core ends its update command after five seconds. Allow the module
+        # bus to recover between explicit firmware timeouts.
+        retry_delays = (1, 2, 4)
+        for attempt in range(len(retry_delays) + 1):
             with opener.open(request,timeout=12) as response:
                 result=json.loads(response.read(4097))
             if isinstance(result,dict) and result.get('state')==200:
                 break
-            reason = result.get('message') if isinstance(result,dict) else None
+            reason = (result.get('msg') or result.get('message')) if isinstance(result,dict) else None
             if not isinstance(reason,str) or reason.strip().lower() not in CORE_UPLOAD_TIMEOUTS:
                 detail = ' '.join(reason.split())[:160] if isinstance(reason, str) else ''
                 detail = ' Core reported: ' + detail if detail else ''
                 raise EditError(f'CoreBAR rejected the screen package for VivoCube {serial[-6:]}. The CoreBAR layout was not sent.{detail}')
-            if attempt:
-                raise EditError(f'VivoCube {serial[-6:]} timed out twice while applying its screen package. The CoreBAR layout was not sent. Your draft is saved.')
-            stage(f'VivoCube {serial[-6:]} timed out. Retrying its screen package…')
+            if attempt == len(retry_delays):
+                raise EditError(f'VivoCube {serial[-6:]} did not confirm its screen package after {attempt + 1} attempts. The CoreBAR layout was not sent. Your draft is saved.')
+            delay = retry_delays[attempt]
+            stage(f'Waiting {delay}s before retrying VivoCube {serial[-6:]} (attempt {attempt + 2} of {len(retry_delays) + 1})...')
+            time.sleep(delay)
         if not cached_package_matches(server,target,serial,raw):
             raise EditError('Saved Vivo artwork could not be verified. Your draft and backup are preserved.')
     except EditError:raise
