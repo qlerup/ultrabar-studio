@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.54 Windows
+# UltraBar Studio — 0.52.55 Windows
+
+## 0.52.55 update
+
+The VivoCube picture settings preview only artwork explicitly chosen for the cube.
 
 ## 0.52.54 — Home Assistant widgets
 

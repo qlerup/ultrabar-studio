@@ -261,3 +261,5 @@ body.editing #connection-dialog #discovery-results{display:grid!important}
 .profile-badge img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #profile-details{min-width:0;border:1px solid var(--line);padding:12px}#managed-default{width:auto}
 @media(max-width:580px){.profiles-workspace{grid-template-columns:1fr}#managed-profiles{max-height:22vh}}
+
+.vivo-screen-settings:not(.has-picture){grid-template-columns:minmax(0,1fr)}
