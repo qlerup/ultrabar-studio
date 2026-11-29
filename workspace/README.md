@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.52 Windows
+# UltraBar Studio — 0.52.53 Windows
+
+## 0.52.53 update
+
+Empty VivoCubes receive a white qlerup wordmark on black on Deploy.
 
 ## 0.52.52 update
 

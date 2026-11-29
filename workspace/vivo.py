@@ -1,5 +1,6 @@
 """One-button Vivo artwork packages and matching Core input registration."""
 import copy,gzip,hashlib,io,json,re,struct,tarfile,time,uuid
+from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request,ProxyHandler,build_opener
 from PIL import Image,ImageOps,ImageEnhance,ImageDraw,ImageChops
@@ -18,7 +19,7 @@ def validate(screens,profiles):
     for serial,value in screens.items():
         if not isinstance(serial,str) or not SERIAL.fullmatch(serial) or serial not in modules:raise EditError('Select a configured VivoCube for its screen image, or forget the unused draft picture under Draft & recovery tools.')
         if not isinstance(value,dict) or set(value)-{'image','clear','button','source'} or type(value.get('clear')) is not bool or type(value.get('button')) is not int or not 1<=value['button']<=255:raise EditError('Invalid Vivo screen image or button ID.')
-        if value.get('source') not in ('custom','action','blank'):raise EditError('Invalid Vivo picture source.')
+        if value.get('source') not in ('custom','action','blank','default'):raise EditError('Invalid Vivo picture source.')
         if value['clear'] and value.get('image') is not None:raise EditError('A blank Vivo screen cannot include a picture.')
         if not value['clear'] and not re.fullmatch(r'[a-f0-9]{64}',str(value.get('image',''))):raise EditError('Choose a valid Vivo screen picture.')
         for profile in profiles:
@@ -98,6 +99,15 @@ def cached_package_matches(server,target,serial,raw):
     return False
 
 
+def has_saved_picture(server,target,serial,blank):
+    for name in dict.fromkeys((serial,serial.lower())):
+        path=ARTWORK_DIR+'/'+name+'.tgz'
+        size=server.adb('-s',target,'shell',f'if [ -f {path} ]; then stat -c %s {path}; else echo 0; fi')
+        if size=='0':continue
+        if size!=str(len(blank)) or server.adb('-s',target,'exec-out','cat',path,binary=True)!=blank:return True
+    return False
+
+
 def artwork_inputs(profiles, screens):
     # Explicit artwork owns its button. Editing that button's actions only changes the profile.
     auto_buttons = {}
@@ -112,10 +122,10 @@ def artwork_inputs(profiles, screens):
     return [screens, auto_buttons]
 
 
-def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lambda:None,previous_screens=None,check_cache=True):
+def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lambda:None,previous_screens=None,check_cache=True,registered=()):
     # Avoid device access for ordinary deployments with no Vivo actions/artwork.
     modules=[m for p in profiles for m in p['module'] if m.get('productId')=='VIVO_CUBE']
-    if not modules and not screens:return
+    if not modules and not screens and not registered:return
     saved=server.adb('-s',target,'exec-out','cat',server.PREFERENCES,binary=True)
     data=server.parse_profiles(saved)
     backup=server.DATA_DIR/'backups'/(hashlib.sha256(saved).hexdigest()+'.xml');backup.parent.mkdir(parents=True,exist_ok=True)
@@ -124,23 +134,37 @@ def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lamb
     for gateway in ('canGateway','meshGateway'):
         for endpoint in updated.get(gateway,{}).get('endpoints',[]):
             if endpoint.get('productId')=='VIVO_CUBE':endpoints[endpoint['serialNumber']]=endpoint
-    for module in modules:
-        serial=module['serialNo'];endpoint=endpoints.get(serial)
-        slots=[slot for slot in module['config'] if any(isinstance(slot.get(kind),dict) and slot[kind].get('actions') for kind in ('singleClick','doubleClick','longPress'))]
-        if endpoint is None and (serial in screens or slots):raise EditError(UNREGISTERED)
-        if serial in screens or endpoint is None:continue
-        has_layout=(endpoint.get('extraConfig') or {}).get('dataConfig')
-        if has_layout:
-            paths=[ARTWORK_DIR+'/'+serial+'.tgz',ARTWORK_DIR+'/'+serial.lower()+'.tgz']
-            exists=server.adb('-s',target,'shell',f'if [ -f {paths[0]} ] || [ -f {paths[1]} ]; then echo yes; else echo no; fi')
-            if exists=='yes':continue
-        if len(slots)==1:
-            picture=widget_images.store_picture(server,widget_images.default_png('url'),source='default')
-            screens[serial]=dict(image=picture['sha256'],clear=False,button=slots[0]['keyCode'],source='action')
     validate(screens,profiles)
-    if not screens:return
+    buttons={}
+    for module in modules:
+        active=buttons.setdefault(module['serialNo'],set())
+        active.update(slot['keyCode'] for slot in module['config']
+                      if any((slot.get(kind) or {}).get('actions') for kind in ('singleClick','doubleClick','longPress')))
+    planned=dict(screens)
+    for serial in sorted(set(registered) | set(buttons)):
+        value=screens.get(serial)
+        if value and not value['clear']:continue
+        active=buttons.get(serial,set())
+        if serial not in endpoints:
+            if active or value:raise EditError(UNREGISTERED)
+            continue
+        if len(active)>1:continue
+        button=value['button'] if value else next(iter(active),101)
+        layout=(endpoints[serial].get('extraConfig') or {}).get('dataConfig')
+        if layout and not value:
+            items=[item for layer in layout.get('layers',[]) for item in layer.get('items',[])] if isinstance(layout,dict) else []
+            if len(items)!=1 or type(items[0].get('id')) is not int:continue
+            button=items[0]['id']
+            if not 1<=button<=255 or active and button not in active:continue
+            blank=build_package(None,button)
+            if has_saved_picture(server,target,serial,blank):continue
+        raw=(Path(__file__).parent/'static/vivo-default.png').read_bytes()
+        image=widget_images.store_picture(server,raw,source='default')
+        planned[serial]=dict(image=image['sha256'],clear=False,button=button,source='default')
+        if serial in buttons:screens[serial]=planned[serial]
+    if not planned:return
     packages={}
-    for serial,value in screens.items():
+    for serial,value in planned.items():
         if serial not in endpoints:raise EditError(UNREGISTERED)
         confirmed = (previous_screens is not None and previous_screens.get(serial) == value
                      and (endpoints[serial].get('extraConfig') or {}).get('dataConfig') == configuration(value['button']))

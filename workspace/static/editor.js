@@ -1046,7 +1046,13 @@
   }
   async function prepareVivoPicture(action,force=false){
     const module=modules().find(m=>m.serialNo===moduleSerial);if(module?.productId!=='VIVO_CUBE')return null;
-    if(draft.vivo_screens?.[moduleSerial]?.source==='custom'&&!force)return null;
+    const record=draft.vivo_screens?.[moduleSerial];
+    if(!force&&record?.clear){
+      const body=new FormData();body.append('image',await(await fetch('/static/vivo-default.png')).blob(),'qlerup.png');
+      const data=await(await api('/api/pc/images',{method:'POST',body})).json();
+      return {image:data.image.sha256,clear:false,button:vivoButton(module),source:'default'};
+    }
+    if(!force&&record?.source!=='action')return null;
     const saved=action?savedPcAction(action):null;let image;
     if(saved?.kind==='program')image=(await(await api('/api/pc/program-icon',{method:'POST',body:JSON.stringify({target:saved.target})})).json()).image;
     else{
@@ -1061,10 +1067,11 @@
   function renderVivoScreen(module){
     const box=$('vivo-screen-settings');box.replaceChildren();box.hidden=module?.productId!=='VIVO_CUBE';if(box.hidden)return;
     const serial=module.serialNo,record=draft.vivo_screens?.[serial],preview=el('div','vivo-picture-preview'),copy=el('div','vivo-picture-controls');
-    if(record?.clear)preview.textContent='Blank screen';
+    function defaultPreview(){const img=el('img');img.src='/static/vivo-default.png';img.alt='Default qlerup screen';preview.append(img);}
+    if(record?.clear)defaultPreview();
     else if(record?.image)showShortcutPicture('/api/editor/vivo-picture/'+record.image,preview);
     else if(cubeImages[serial]?.url){const img=el('img');img.src=cubeImages[serial].url;img.alt='Current Vivo screen';preview.append(img);}
-    else preview.textContent='Choose a picture';
+    else defaultPreview();
     copy.append(el('h3','','Vivo screen picture'),el('p','muted','One full-screen button. This image is shared across profiles and all press types on this Cube. Upload a picture, or use the action’s icon. Changes apply on Deploy.'));
     const label=el('label','property-field','Upload screen picture'),upload=el('input');upload.id='vivo-picture-upload';upload.type='file';upload.accept='image/png,image/jpeg,image/webp';label.append(upload);copy.append(label,el('p','muted','PNG, JPG or WebP, up to 2 MB. Studio automatically rounds the picture corners on the Vivo screen.'));
     async function updatePicture(getPicture){
@@ -1076,10 +1083,10 @@
     upload.onchange=()=>{const file=upload.files[0];if(!file)return;if(file.size>2*1024*1024){message('Choose a PNG, JPG or WebP picture up to 2 MB.',true);return;}
       updatePicture(async()=>{const body=new FormData();body.append('image',file);const data=await(await api('/api/pc/images',{method:'POST',body})).json();return {image:data.image.sha256,clear:false,button:vivoButton(module),source:'custom'};});
     };
-    const tools=el('div','editor-buttons');tools.append(button('Use action icon',()=>updatePicture(()=>prepareVivoPicture(inputScene()?.actions?.[0]||module.config?.[0]?.singleClick?.actions?.[0],true))),button('Clear screen & actions',()=>{
-      if(working||actionSaving||!confirm('Clear this Vivo screen and its button actions across all profiles? Save and Deploy to apply.'))return;
+    const tools=el('div','editor-buttons');tools.append(button('Use action icon',()=>updatePicture(()=>prepareVivoPicture(inputScene()?.actions?.[0]||module.config?.[0]?.singleClick?.actions?.[0],true))),button('Reset screen & actions',()=>{
+      if(working||actionSaving||!confirm('Restore the qlerup screen and clear the button actions on this Cube across all profiles?'))return;
       change(()=>{ensureVivoSlot(serial,vivoButton(module));for(const profile of draft.profiles)for(const m of profile.module)if(m.serialNo===serial)for(const slot of m.config)for(const kind of ['singleClick','doubleClick','longPress'])if(slot[kind])slot[kind].actions=[];draft.vivo_screens??={};draft.vivo_screens[serial]={image:null,clear:true,button:vivoButton(module),source:'blank'};});
-      $('action-feedback').textContent='Vivo screen and actions cleared in the draft. Save and Deploy to apply.';
+      $('action-feedback').textContent='Default screen restored and actions cleared in the draft. Save and Deploy to apply.';
     },'danger-quiet'));copy.append(tools);box.append(preview,copy);
   }
   function renderModules(){

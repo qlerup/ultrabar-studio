@@ -120,12 +120,14 @@ class VivoTests(unittest.TestCase):
     def test_only_previously_confirmed_unchanged_artwork_is_skipped(self):
         for mode in ('unchanged','different-cache','actions-only','different-picture','unconfirmed'):
             with self.subTest(mode=mode),tempfile.TemporaryDirectory() as tmp:
-                value=dict(image=None,clear=True,button=101,source='blank')
+                raw=(Path(vivo.__file__).parent/'static/vivo-default.png').read_bytes()
+                digest=widget_images.store_picture(SimpleNamespace(DATA_DIR=Path(tmp)),raw)['sha256']
+                value=dict(image=digest,clear=False,button=101,source='default')
                 screens={SERIAL:value};previous=copy.deepcopy(screens)
                 if mode=='different-picture':previous[SERIAL]['source']='custom'
                 if mode=='unconfirmed':previous={}
                 config=dict(canGateway=dict(endpoints=[dict(serialNumber=SERIAL,productId='VIVO_CUBE',extraConfig=dict(dataConfig=vivo.configuration(101)))]))
-                saved=json.dumps(dict(configuration=config)).encode();package=vivo.build_package(None)
+                saved=json.dumps(dict(configuration=config)).encode();package=vivo.build_package(widget_images.read_picture(SimpleNamespace(DATA_DIR=Path(tmp)),digest))
                 cached=package if mode not in ('different-cache','actions-only') else bytes([package[0]^1])+package[1:]
                 def adb(*args,**kwargs):
                     if 'exec-out' in args:return saved if args[-1]=='/prefs' else cached
@@ -137,3 +139,29 @@ class VivoTests(unittest.TestCase):
                     vivo.deploy(server,data,screens,'target',previous_screens=previous,check_cache=mode!='actions-only')
                     if mode in ('unchanged','actions-only'):upload.assert_not_called();pause.assert_not_called()
                     else:upload.assert_called_once();pause.assert_called_once()
+
+    def test_registered_cube_without_profile_and_previously_cleared_cube_get_default(self):
+        for registered_only in (True,False):
+            with self.subTest(registered_only=registered_only),tempfile.TemporaryDirectory() as tmp:
+                data=[dict(module=[])] if registered_only else profiles()
+                screens={} if registered_only else {SERIAL:dict(image=None,clear=True,source='blank',button=101)}
+                if not registered_only:data[0]['module'][0]['config']=[]
+                config=dict(canGateway=dict(endpoints=[dict(serialNumber=SERIAL,productId='VIVO_CUBE',extraConfig=dict(dataConfig=vivo.configuration(101)))]))
+                saved=json.dumps(dict(configuration=config)).encode()
+                archive=b''
+                def adb(*args,**kwargs):
+                    if args[-1]=='/prefs':return saved
+                    if 'exec-out' in args:return archive
+                    return str(len(archive))
+                server=SimpleNamespace(DATA_DIR=Path(tmp),PREFERENCES='/prefs',adb=adb,parse_profiles=json.loads)
+                with patch.object(vivo,'upload') as upload,patch.object(vivo.screen_sync,'pause_for_artwork'):
+                    vivo.deploy(server,data,screens,'target',registered=[SERIAL],previous_screens=copy.deepcopy(screens),check_cache=False)
+                    archive=upload.call_args.args[3]
+                    img=Image.open(io.BytesIO(previews.package_image(archive))).convert('RGB')
+                    self.assertEqual(img.size,(192,192))
+                    self.assertEqual(img.getpixel((0,0)),(0,0,0))
+                    self.assertIn((255,255,255),set(img.get_flattened_data()))
+                    if registered_only:self.assertFalse(screens)
+                    else:self.assertEqual(screens[SERIAL]['source'],'default')
+                    vivo.deploy(server,data,screens,'target',registered=[SERIAL],previous_screens=copy.deepcopy(screens),check_cache=False)
+                    upload.assert_called_once()

@@ -663,6 +663,9 @@ def register_editor(server):
             interrupted = previous.get('in_progress') is True
             last_screensaver = previous.pop('screensaver', None)
             desired = deploy_inputs(server, draft, package_plan)
+            desired['vivo_devices'] = sorted(d['serial'] for d in latest.get('hardware', {}).get('devices', [])
+                                             if d.get('type') == 'VIVO_CUBE' and d.get('online') is not False
+                                             and vivo.SERIAL.fullmatch(str(d.get('serial', ''))))
             boot = server.adb('-s', target, 'shell', 'cat', '/proc/sys/kernel/random/boot_id')
             desired['boot'] = boot if isinstance(boot, str) else ''
             full = (previous.keys() != desired.keys() or previous['boot'] != desired['boot']
@@ -680,7 +683,7 @@ def register_editor(server):
             write_layout = full or desired['profiles'] != core_hash
             refresh_home = (write_layout or previous.get('compact') != desired['compact']
                             or previous.get('widgets') != desired['widgets'])
-            update_vivo = full or previous.get('vivo') != desired['vivo']
+            update_vivo = full or previous.get('vivo') != desired['vivo'] or previous.get('vivo_devices') != desired['vivo_devices']
             update_apps = full or bool(apps)
             # A failed or interrupted operation must be reconciled on the next Deploy.
             if previous == desired and not apps:
@@ -709,11 +712,11 @@ def register_editor(server):
                     stage('Applying app settings and waiting for confirmation...')
                     app_settings.deploy(server, values)
             if update_vivo:
-                if desired['vivo'][0] or desired['vivo'][1]:
+                if desired['vivo'][0] or desired['vivo'][1] or desired['vivo_devices']:
                     stage('Stopping the module search before sending VivoCube artwork...')
                     if not server.module_discovery.stop():
                         raise EditError('The module search is still stopping. Wait for it to finish, then retry Deploy.')
-                vivo.deploy(server,draft['profiles'],draft.setdefault('vivo_screens',{}),target,stage,lambda:atomic_json(draft_path(server,draft['device_id']),draft),previous_screens=rollback['vivo_screens'],check_cache=interrupted)
+                vivo.deploy(server,draft['profiles'],draft.setdefault('vivo_screens',{}),target,stage,lambda:atomic_json(draft_path(server,draft['device_id']),draft),previous_screens=rollback['vivo_screens'],check_cache=interrupted,registered=desired['vivo_devices'])
             needs_runtime = desired['native'] or bool(core_layouts)
             first_runtime = not (previous.get('native') or previous.get('compact'))
             if refresh_home and (full or needs_runtime and (first_runtime or not server.native_widgets.token
