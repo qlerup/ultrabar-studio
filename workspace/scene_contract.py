@@ -6,7 +6,7 @@ import re
 COLORS = re.compile(r'#[a-fA-F0-9]{6}|\$[a-zA-Z][a-zA-Z0-9]{0,63}')
 OPS = {'text','bar','image','rect','time'}
 COMMON = {'op','box','when'}
-PROPERTIES = {'text':{'text','color','font','bold'}, 'bar':{'value','color','track','radius'},
+PROPERTIES = {'text':{'text','color','font','bold','align'}, 'bar':{'value','color','track','radius'},
               'image':{'value'}, 'rect':{'color','radius'}, 'time':{'value','color','font','bold','plate','radius','duration'}}
 CLOCK = {'hours','minutes','seconds','period','date','shortDate'}
 def validate(layout):
@@ -34,6 +34,7 @@ def validate(layout):
                 if key in item and (not isinstance(item[key],str) or not COLORS.fullmatch(item[key])):raise ValueError('Invalid layout color.')
             for key,maximum in [('font',96),('radius',120),('duration',600)]:
                 if key in item and (type(item[key]) is not int or not (1 if key=='font' else 0)<=item[key]<=maximum):raise ValueError('Invalid layout dimension.')
+            if 'align' in item and item['align'] not in ('left','center','right'):raise ValueError('Invalid text alignment.')
             if 'bold' in item and not isinstance(item['bold'],bool):raise ValueError('Invalid typography.')
             if 'when' in item and (not isinstance(item['when'],str) or not re.fullmatch(r'!?[A-Za-z][A-Za-z0-9]{0,63}',item['when'])):raise ValueError('Invalid layout condition.')
             if item['op']=='time' and item.get('value') not in CLOCK:raise ValueError('Invalid clock source.')

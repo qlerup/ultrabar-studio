@@ -145,7 +145,10 @@ def make(layout,size,spec,metrics,printer,title,now,art=None):
             point=item.get('font',14);face=font(point,item.get('bold',False))
             while point>7 and face.getlength(label)>w:
                 point-=1;face=font(point,item.get('bold',False))
-            tile=Image.new('RGBA',(w,h));ImageDraw.Draw(tile).text((0,h/2),label,font=face,fill=ink,anchor='lm')
+            align=item.get('align','left')
+            offset={'left':0,'center':w/2,'right':w}[align]
+            tile=Image.new('RGBA',(w,h))
+            ImageDraw.Draw(tile).text((offset,h/2),label,font=face,fill=ink,anchor={'left':'lm','center':'mm','right':'rm'}[align])
             image.paste(tile,(x,y),tile)
         elif op=='rect':draw.rounded_rectangle(box,radius=radius,fill=ink)
         elif op=='bar':

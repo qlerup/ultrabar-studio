@@ -30,6 +30,12 @@ def _text(value, name, limit=100):
 
 
 
+def requires_card_text_alignment(widgets):
+    return any('align' in node for widget in widgets
+               for size, layout in widget.get('studio', {}).get('layout', {}).items()
+               if size in ('large', 'small') and isinstance(layout, list) for node in layout)
+
+
 def requires_press_feedback(widgets):
     def uses_pulse(nodes):
         return any(node.get('feedback') == 'pulse' or uses_pulse(node.get('children', [])) for node in nodes)

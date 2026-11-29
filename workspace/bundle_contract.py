@@ -1,6 +1,6 @@
 """One reviewed APK may supply declarative templates for trusted native renderers."""
 import json,zipfile
-from studio_contract import requires_notification_runtime, requires_press_feedback
+from studio_contract import requires_notification_runtime, requires_press_feedback, requires_card_text_alignment
 
 def validate(manifest,parse):
     if 'bundledWidgets' not in manifest:return []
@@ -9,6 +9,8 @@ def validate(manifest,parse):
     descriptor=manifest['bundledWidgets']
     if not isinstance(descriptor,dict):raise ValueError('bundledWidgets must be a widget.json object.')
     templates=parse(json.dumps(descriptor).encode())
+    if requires_card_text_alignment(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,61):
+        raise ValueError('Card text alignment requires Studio 0.52.61+.')
     if requires_press_feedback(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,60):
         raise ValueError('Widget press feedback requires Studio 0.52.60+.')
     if requires_notification_runtime(templates) and tuple(map(int, manifest['compatibility']['minStudioVersion'].split('.'))) < (0, 52, 35):

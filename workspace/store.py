@@ -235,6 +235,8 @@ def widget_package(raw):
 
 
 def require_widget_version(widgets,manifest):
+    if studio_contract.requires_card_text_alignment(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,61):
+        raise StoreError('Card text alignment requires Studio 0.52.61+.')
     if studio_contract.requires_press_feedback(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,60):
         raise StoreError('Widget press feedback requires Studio 0.52.60+.')
     if any(w.get('kind')=='homeassistant' and 'layout' in w.get('studio',{}) for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,57):

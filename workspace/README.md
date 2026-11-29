@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.60 Windows
+# UltraBar Studio — 0.52.61 Windows
+
+## 0.52.61 update
+
+Core home can render a widget before its settings arrive after Deploy. Packages can center display names in card layouts that include printer images.
 
 ## 0.52.60 update
 
