@@ -203,3 +203,22 @@ body.editing>.sidebar~main>.heading,body.editing .connect-panel,body.editing #di
   align-self:stretch;letter-spacing:normal;
 }
 #core-canvas .small-widget :is(.native-title,.stock-title,.folder-title){font-size:13px}
+
+.module-input-picker{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2fr);gap:16px;margin-bottom:18px}
+.module-input-picker .action-step{margin:0;min-width:0}
+.control-map-panel h3,.gesture-panel h3{margin-top:0}
+#module-control-map{display:grid;place-items:center;padding:10px}
+.control-map-face{box-sizing:border-box;width:164px;height:164px;max-width:100%;padding:15px;background:#0a0e12;border:2px solid #414851;border-radius:16px;box-shadow:inset 0 2px 0 #505762;display:grid;place-items:stretch}
+.control-map-face button.map-control{position:relative;min-width:0;min-height:0;margin:0;padding:0;overflow:hidden;border:2px solid #67777b;background:#aab7b9;color:#111820;font-weight:700;cursor:pointer}
+.control-map-face button.map-control:hover,.control-map-face button.map-control[aria-pressed=true]{border-color:#c4bbff;box-shadow:0 0 0 2px #8c81ca;background-color:#d1caff}
+.control-map-face button.map-control:focus-visible{outline:3px solid white;outline-offset:3px}
+.map-dot_key{grid-template:1fr 1fr / 1fr 1fr;gap:10px}
+.map-dot_key .map-control{grid-column:1;border-radius:50%}
+.map-slider{grid-column:2;grid-row:1 / 3;border-radius:32px;background:#879497}
+.map-knob_key button.map-control{border-radius:50%;background:radial-gradient(circle,#b6c3c4 0 36%,#616e72 37% 39%,#a4b1b3 40% 59%,#7a878b 60%);color:#162226}
+.map-sense_cube button.map-control{border-radius:10px;background:linear-gradient(90deg,#12191d 0 66%,#364349 66%);color:#edf3f3}
+.map-vivo_cube{gap:3px;overflow:auto}.map-vivo_cube button.map-control{background:#11181c;border-radius:12px;color:white}
+.map-vivo_cube .map-control-label{position:relative;background:#10151de5;padding:2px 5px;border-radius:4px}
+.map-vivo_cube .map-artwork,.map-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.gesture-panel .action-choice-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+@media(max-width:760px){.module-input-picker{grid-template-columns:minmax(0,1fr)}.control-map-face{width:145px;height:145px}}

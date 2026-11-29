@@ -43,9 +43,19 @@
           <aside id="widget-properties" class="builder-properties"><h3>Widget settings</h3><p class="muted">Select a card to edit it.</p></aside>
         </div>
         <div id="actions-editor" hidden><p class="muted action-device-help">Select a device to configure its buttons and gestures. Select CoreBAR to edit the screen layout.</p><div id="action-devices" class="hardware-preview" role="group" aria-label="Select a device to configure"></div><p id="action-device-empty" class="muted">Choose a module above to edit its actions.</p><div id="action-config" hidden>
-          <div class="action-module-heading"><h3 id="action-module-title"></h3><p id="action-module-status" class="muted"></p></div>
+          <div class="action-module-heading"><h3 id="action-module-title"></h3></div>
+          <div class="module-input-picker">
+            <section class="action-step control-map-panel" aria-labelledby="control-map-heading">
+              <h3 id="control-map-heading">Choose a control</h3>
+              <div id="module-control-map" role="group" aria-labelledby="control-map-heading"></div>
+            </section>
+            <section class="action-step gesture-panel" aria-labelledby="action-step-input-title">
+              <h3 id="action-step-input-title">Choose a press or gesture</h3>
+              <p id="control-map-prompt" class="muted">Select a control on the module to see its gestures.</p>
+              <div id="action-input-choices" class="action-choice-grid" role="group" aria-label="Press or gesture"></div>
+            </section>
+          </div>
           <section id="vivo-screen-settings" class="builder-stage vivo-screen-settings" aria-label="Vivo screen picture" hidden></section>
-          <section class="action-step" aria-labelledby="action-step-input-title"><h3 id="action-step-input-title">Choose a press or gesture</h3><div id="action-input-choices" class="action-choice-grid" role="group" aria-label="Press or gesture"></div></section>
           <div id="action-board" class="action-workbench" hidden>
             <aside id="action-step-type" class="action-step action-palette" aria-labelledby="action-step-type-title">
               <h3 id="action-step-type-title">Action library</h3><p class="muted">Drag an action into the sequence, or click to add it.</p>

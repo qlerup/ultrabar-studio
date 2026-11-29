@@ -11,6 +11,7 @@ class VivoBrowserTests(unittest.TestCase):
         with sync_playwright() as pw,fixture.ActionWizardTests().workspace(pw) as (page,host,root,program,picker,legacy):
             page.evaluate('(device)=>{snapshot.hardware.devices.push(device);window.dispatchEvent(new Event("studio-hardware-changed"));}',dict(serial=serial,type='VIVO_CUBE',name='VivoCube',online=True))
             page.locator('#action-devices [data-layout-key="'+serial+'"]').click()
+            page.locator('#module-control-map [data-control="101"]').click()
             box=page.locator('#vivo-screen-settings');expect(box).to_be_visible()
             page.get_by_role('button',name='Screen button 101 / Single press',exact=True).click();page.locator('[data-action-type="website"]').click()
             page.locator('#action-target').fill('https://example.com');page.locator('#action-name').fill('Docs');page.locator('#action-setup-submit').click()

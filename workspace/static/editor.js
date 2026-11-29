@@ -15,7 +15,7 @@
     const saved=localStorage.getItem(testVolumeKey);
     if(saved!==null&&/^([0-9]|[1-9][0-9]|100)$/.test(saved))notificationTestVolume=Number(saved);
   }catch{}
-  let inputChoices=[], actionType='', actionChoiceItems=[], editingActionIndex=null, insertActionIndex=null, actionSaving=false;
+  let selectedControl='', inputChoices=[], actionType='', actionChoiceItems=[], editingActionIndex=null, insertActionIndex=null, actionSaving=false;
   const pcWidgetForms=new Map();
   const appSettingsDefs=new Map();
   const studioBindings=new Map();
@@ -1243,7 +1243,7 @@
       card.setAttribute('aria-label',`${names[m.productId]||m.productId} / ${m.serialNo.slice(-6)}`);
       card.title=`Configure ${names[m.productId]||m.productId} / ${m.serialNo}`;
       card.append(el('span','action-device-serial',m.serialNo.slice(-6)));
-      card.onclick=()=>{if(working||actionSaving)return;moduleSerial=m.serialNo;inputKey='';resetActionComposer();renderModules();};
+      card.onclick=()=>{if(working||actionSaving)return;moduleSerial=m.serialNo;selectedControl='';inputKey='';resetActionComposer();renderModules();};
       cards.set(m.serialNo,card);
     }
     const order=[...new Set([...(snapshot.layout_order||[]),...cards.keys()])];
@@ -1266,6 +1266,41 @@
       if(m.productId==='KNOB_KEY'){add('knob:clockwise','Turn clockwise','Turn the dial to the right.');add('knob:counterclockwise','Turn counterclockwise','Turn the dial to the left.');}
     }
     return choices;
+  }
+  function controlFor(module,gesture){
+    if(module.productId==='KNOB_KEY')return 'dial';
+    return gesture.key.split(':')[0];
+  }
+  function renderControlMap(module){
+    const map=$('module-control-map'),focused=map.contains(document.activeElement)?document.activeElement.dataset.control:null;
+    map.replaceChildren();
+    if(!module)return;
+    const type=module.productId,controls=[...new Set(inputChoices.map(item=>controlFor(module,item)))];
+    if(!controls.includes(selectedControl))selectedControl='';
+    const face=el('div','control-map-face map-'+type.toLowerCase());
+    for(const [i,id] of controls.entries()){
+      const label=type==='DOT_KEY'?'Button '+(Number(id)-1):type==='KNOB_KEY'?'Dial':type==='SENSE_CUBE'?'Tap sensor':'Screen button '+id;
+      const key=button('',()=>{
+        if(working||actionSaving||selectedControl===id)return;
+        selectedControl=id;inputKey='';resetActionComposer();renderModules();
+      },'map-control');
+      key.dataset.control=id;key.setAttribute('aria-label',label);key.title=label;
+      key.setAttribute('aria-pressed',String(selectedControl===id));
+      if(type==='VIVO_CUBE'&&controls.length===1){
+        const record=draft.vivo_screens?.[module.serialNo];
+        const src=record?.image&&!record.clear?'/api/editor/vivo-picture/'+record.image:cubeImages[module.serialNo]?.url;
+        if(src){const img=el('img','map-artwork');img.alt='';key.append(img);
+          if(record?.image&&!record.clear){const holder=el('span','map-art');key.replaceChildren(holder);showShortcutPicture(src,holder);}
+          else img.src=src;
+        }
+      }
+      key.append(el('span','map-control-label',type==='DOT_KEY'?String(i+1):label));face.append(key);
+      if(selectedControl===id)$('action-step-input-title').textContent=label+' gestures';
+    }
+    if(type==='DOT_KEY')face.append(el('span','map-slider'));
+    map.append(face);$('control-map-prompt').hidden=!!selectedControl;
+    if(!selectedControl)$('action-step-input-title').textContent='Choose a press or gesture';
+    if(focused)[...face.querySelectorAll('button')].find(b=>b.dataset.control===focused)?.focus({preventScroll:true});
   }
   function currentInput(){return inputChoices.find(item=>item.key===inputKey);}
   function vivoButton(module){const saved=draft.vivo_screens?.[module.serialNo];return saved?.button||(Array.isArray(module.config)&&module.config[0]?.keyCode)||101;}
@@ -1317,20 +1352,20 @@
     },'danger-quiet'));copy.append(tools);if(selectedPicture)box.append(preview);box.append(copy);
   }
   function renderModules(){
-    const list=modules();if(!list.some(m=>m.serialNo===moduleSerial)){moduleSerial='';inputKey='';resetActionComposer();}
+    const list=modules();if(!list.some(m=>m.serialNo===moduleSerial)){moduleSerial='';selectedControl='';inputKey='';resetActionComposer();}
     renderActionDevices();
     const m=list.find(m=>m.serialNo===moduleSerial);inputChoices=moduleInputs(m);
     if(inputKey&&!currentInput()){inputKey='';resetActionComposer();}
     $('action-config').hidden=!m;$('action-device-empty').hidden=!!m;
     $('action-module-title').textContent=m?`${names[m.productId]||m.productId} / ${m.serialNo.slice(-6)}`:'';
-    $('action-module-status').textContent='Set up one press or gesture at a time.';
+    renderControlMap(m);
     $('action-vivo-help').hidden=m?.productId!=='VIVO_CUBE';
     renderVivoScreen(m);
     const box=$('action-input-choices'),focused=box.contains(document.activeElement)?document.activeElement.dataset.inputKey:null;box.replaceChildren();
-    for(const item of inputChoices){
+    for(const item of inputChoices.filter(choice=>controlFor(m,choice)===selectedControl)){
       const b=button('',()=>{if(working||actionSaving)return;inputKey=item.key;resetActionComposer();renderModules();});
       b.dataset.inputKey=item.key;b.setAttribute('aria-label',item.label);b.setAttribute('aria-pressed',String(inputKey===item.key));
-      b.append(el('strong','',item.label),el('span','',item.hint));box.append(b);
+      b.append(el('strong','',item.label.split(' / ').pop()),el('span','',item.hint));box.append(b);
     }
     if(focused)[...box.children].find(b=>b.dataset.inputKey===focused)?.focus({preventScroll:true});
     $('action-step-type').hidden=!inputKey;
@@ -1677,7 +1712,7 @@
   for(const m of ['layout','actions','pc'])$('mode-'+m).onclick=()=>showMode(m);
   $('library-search').oninput=renderLibrary;
   function selectEditorProfile(index){
-    profileIndex=index;widgetIndex=0;backgroundIndex=-1;moduleSerial='';inputKey='';
+    profileIndex=index;widgetIndex=0;backgroundIndex=-1;moduleSerial='';selectedControl='';inputKey='';
     pcWidgetForms.clear();resetActionComposer();renderEditor();
   }
   $('edit-profile').onchange=()=>{

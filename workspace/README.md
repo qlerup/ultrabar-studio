@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.68 Windows
+# UltraBar Studio — 0.52.69 Windows
+
+## 0.52.69 update
+
+Select a control on the enlarged module face, then choose its press or gesture.
 
 ## 0.52.68 update
 

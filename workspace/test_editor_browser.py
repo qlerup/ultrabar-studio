@@ -31,6 +31,7 @@ def main():
         page.screenshot(path=str(output/'editor-desktop.png'),full_page=True)
         page.locator('#mode-actions').click()
         page.locator('#action-devices .hardware-unit:not(.core-unit)').first.click()
+        page.locator('#module-control-map button').first.click()
         page.locator('#action-input-choices button').first.click()
         page.locator('[data-action-type="core-app"]').click()
         expect(page.locator('#action-choice')).to_be_visible()
