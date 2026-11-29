@@ -43,6 +43,8 @@ class StudioShortcutBrowserTests(unittest.TestCase):
             library.get_by_role('button', name='Folder', exact=True).drag_to(screen)
             folder = cards.get_by_role('button', name='Folder', exact=True)
             expect(folder).to_be_visible()
+            expect(folder.locator('.folder-title')).to_have_count(0)
+            expect(folder.locator('.folder-symbol')).to_be_visible()
             page.wait_for_timeout(450)
             folder.dblclick()
             back = cards.get_by_role('button', name='Back', exact=True)

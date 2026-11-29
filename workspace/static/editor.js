@@ -829,18 +829,22 @@
     const spec=nativeSpec(w);card.classList.add('native-preview');card.style.backgroundColor=w.bgColor||'#192325';card.style.color=spec.textColor||'#eef6f2';card.style.setProperty('--widget-accent',spec.accent);
     if(isNavigation(w)){
       card.classList.add('folder-card');
-      card.replaceChildren(el('strong','folder-title',w.name));
-      if(spec.kind==='folderBack'){card.append(el('span','folder-back','\u2190'));return;}
+      card.replaceChildren();
+      if(spec.kind==='folderBack'){card.append(el('strong','folder-title',w.name),el('span','folder-back','\u2190'));return;}
       const grid=el('span','folder-minis');
       const page=draft.profiles.find(p=>p.id===spec.target);
       for(const child of (page?.homeData||[]).filter(item=>nativeSpec(item)?.kind!=='folderBack').slice(0,4)){
         const slot=el('span','folder-mini'),mini=el('span','folder-face');
-        if(isNavigation(child))mini.append(el('strong','',child.name));
-        else if(nativeSpec(child))renderNativePreview(child,mini);
+        if(isNavigation(child))mini.append(el('span','folder-symbol'));
+        else if(nativeSpec(child)){
+          const preview=clone(child);preview.name='';
+          Object.assign(nativeSpec(preview),{hideDisplayName:true,haCustomTitle:true});
+          renderNativePreview(preview,mini);
+        }
         else renderStockPreview(child,mini);
         mini.inert=true;slot.append(mini);grid.append(slot);
       }
-      card.append(grid);return;
+      card.append(grid.childElementCount?grid:el('span','folder-symbol'));return;
     }
     const installed=studioBinding(spec);
     if(spec.kind==='homeassistant' && installed?.descriptor.layout){

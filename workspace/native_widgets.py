@@ -425,11 +425,17 @@ class NativeWidgets:
                     images = {model: image for model in models if (image := thumbnail(model))}
                     metrics = self.server.companion.metrics.sample()
                     import widget_scene
+                    preview_ids = {child['id'] for item in widgets.values() if item.get('kind') == 'folder'
+                                   for child in item.get('children', [])}
                     for key,layout in layouts.items():
                         spec=widgets[key]
                         title=spec.get('_cardTitle','')
                         stamp=time.time()
                         spec['_scene']=widget_scene.frames(spec,layout,metrics,printers,title,stamp)
+                        if key in preview_ids and 'large' in layout:
+                            mini = dict(spec, haCustomTitle=True, hideDisplayName=True)
+                            spec['_scene']['folderPreview'] = widget_scene.make(layout, 'large', mini, metrics,
+                                printers.get(spec.get('printerId'), {}), '', stamp)
                         if spec.get('kind')!='clock':
                             offline={'name':printers.get(spec.get('printerId'),{}).get('name') or title,'connection':'Offline'}
                             offline['model']=printers.get(spec.get('printerId'),{}).get('model','')

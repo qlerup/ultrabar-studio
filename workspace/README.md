@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.64 Windows
+# UltraBar Studio — 0.52.65 Windows
+
+## 0.52.65 update
+
+Closed folders show their previews without a heading. Empty folders display a folder icon.
 
 ## 0.52.64 update
 

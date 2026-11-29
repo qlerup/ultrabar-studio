@@ -40,6 +40,23 @@ public final class StudioCard extends View {
     private boolean homeActive;
     private String folderTarget;
     private StudioCard[] miniatureCards;
+    private JSONObject miniatureOriginal, miniatureSpec;
+    private void setMiniatureSpec(JSONObject source) {
+        if (miniatureOriginal == source) return;
+        try {
+            JSONObject options = new JSONObject();
+            java.util.Iterator<String> keys = source.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                options.put(key, source.get(key));
+            }
+            options.put("_cardTitle", "");
+            options.put("haCustomTitle", true);
+            options.put("hideDisplayName", true);
+            miniatureSpec = options;
+            miniatureOriginal = source;
+        } catch (org.json.JSONException e) { throw new IllegalStateException(e); }
+    }
 
     static boolean isReturnCard(String id) {
         JSONObject specs = state.optJSONObject("widgets");
@@ -195,6 +212,7 @@ public final class StudioCard extends View {
         super.onDraw(original);Canvas c=original;float scale=getHeight()/240f;if(scale<=0)return;
         int white=Color.rgb(239,246,242),muted=Color.rgb(155,177,165),accent=Color.rgb(148,217,187);
         JSONObject specs=state.optJSONObject("widgets"),spec=specs==null?null:specs.optJSONObject(widgetId);
+        if (miniatureSpec != null) spec = miniatureSpec;
         JSONObject frames=spec==null?null:spec.optJSONObject("_scene");
         bambuSpec=spec!=null&&("bambu".equals(spec.optString("kind")) || frames!=null && frames.has("expanded"))?spec:null;
         if(bambuSpec!=null)try{bambuSpec.put("_widgetId",widgetId);}catch(Exception ignored){}
@@ -207,12 +225,19 @@ public final class StudioCard extends View {
             c.scale(scale, scale);
             int width = Math.round(getWidth() / scale);
             c.drawColor(Color.parseColor(spec.optString("background", "#192325")));
-            smallText(c, title == null ? "Folder" : title, width, 32, 18, white, true);
             JSONArray children = spec.optJSONArray("children");
-            if (children == null) smallText(c, "\u2190", width, 155, 62, white, false);
+            if (children == null) {
+                smallText(c, title == null ? "Back" : title, width, 32, 18, white, true);
+                smallText(c, "\u2190", width, 155, 62, white, false);
+            } else if (children.length() == 0) {
+                float left = width / 2f - 28;
+                paint.setColor(accent);
+                c.drawRoundRect(left, 99, left + 24, 113, 4, 4, paint);
+                c.drawRoundRect(left, 105, left + 56, 141, 5, 5, paint);
+            }
             for (int i = 0; children != null && i < Math.min(4, children.length()); i++) {
                 JSONObject child = children.optJSONObject(i);
-                float left = width / 2f - 92 + (i % 2) * 95, top = 46 + (i / 2) * 85;
+                float left = width / 2f - 92 + (i % 2) * 95, top = (children.length() <= 2 ? 80 : 38) + (i / 2) * 85;
                 c.save();
                 c.translate(left, top);
                 paint.setColor(Color.rgb(43,56,57));
@@ -225,7 +250,8 @@ public final class StudioCard extends View {
                     if (miniatureCards[i] == null) miniatureCards[i] = new StudioCard(getContext());
                     StudioCard miniature = miniatureCards[i];
                     miniature.widgetId = child.optString("id");
-                    miniature.title = child.optString("name");
+                    miniature.title = "";
+                    miniature.setMiniatureSpec(nativeChild);
                     miniature.layout(0, 0, 260, 240);
                     c.save();
                     c.clipRect(0, 0, 89, 79);
@@ -243,8 +269,7 @@ public final class StudioCard extends View {
                         double value = metrics.optDouble(type.toLowerCase(java.util.Locale.ROOT));
                         if (!Double.isNaN(value)) icon = Math.round(value) + "%";
                     }
-                    smallText(c, icon, 89, 38, 18, accent, true);
-                    smallText(c, child.optString("name"), 89, 62, 12, white, true);
+                    smallText(c, icon, 89, 47, 20, accent, true);
                 }
                 c.restore();
             }
@@ -267,6 +292,7 @@ public final class StudioCard extends View {
             String size = small ? "small" : "large";
             boolean stale = received == 0 || SystemClock.elapsedRealtime()-received >= 10000;
             String frame = stale && scene.has(size+"Offline") ? size+"Offline" : size;
+            if (miniatureSpec != null && scene.has("folderPreview")) frame = "folderPreview";
             if(homeActive)home.bindFrame(widgetId,spec,scene.optJSONObject(frame),!stale);
             if (PackageScene.draw(this, c, scene.optJSONObject(frame), state.optJSONObject("sceneImages"))) {
                 if(homeActive)home.drawFeedback(this,c);
