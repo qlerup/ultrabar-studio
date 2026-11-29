@@ -109,7 +109,7 @@ public final class StudioCard extends View {
         int accent = Color.parseColor(spec.optString("accent", "#94d9bb"));
         paint.setColor(Color.parseColor(spec.optString("background", "#192325")));
         canvas.drawRect(0, 0, width, height, paint);
-        String label = WidgetPresentation.label(spec, "title", title == null ? "Studio" : title);
+        String label = spec.optString("_cardTitle", title == null ? "" : title);
         String kind = spec.optString("kind"), reading = "—", detail = "";
         double percent = Double.NaN;
         boolean online = received > 0 && SystemClock.elapsedRealtime() - received < 10000;
@@ -200,7 +200,7 @@ public final class StudioCard extends View {
         muted=blend(white,background,.62f);
         paint.setColor(background);c.drawRoundRect(0,0,width,240,16,16,paint);
         if(spec!=null)try{accent=Color.parseColor(spec.optString("accent","#94d9bb"));}catch(Exception ignored){}
-        String label=WidgetPresentation.label(spec,"title",title==null?"Studio":title);
+        String label=spec.optString("_cardTitle",title==null?"":title);
         text(c,label.length()>26?label.substring(0,25)+"…":label,22,34,15,white,true);
         WidgetPresentation.draw(c,spec,width-62,40,40,accent);
         boolean online=received>0 && SystemClock.elapsedRealtime()-received<10000;

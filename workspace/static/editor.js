@@ -596,7 +596,7 @@
       const preview=bambuPreview(spec),{live,values}=preview;
       const presentation=packageUI.presentation(studioBinding(spec),spec);
       const printer=live?printerMetrics[spec.printerId]:{};
-      title.textContent=preview.name||presentation.connectionName||widget.name;
+      title.textContent=widget.name??'';
       const summary=el('section','bambu-unfolded-summary');
       summary.append(el('span','native-source',preview.status),el('strong','bambu-unfolded-progress',values.progress));
       if(live&&spec.showJob!==false)summary.append(el('span','bambu-unfolded-job',values.job));
@@ -705,11 +705,51 @@
       {day:'numeric',month:'short'}:{weekday:'short',day:'numeric',month:'short',year:'numeric'})));
     card.replaceChildren(board);
   }
+  function renderLampPreview(card,spec,row,title){
+    const state=row?.state||'unavailable', lit=state==='on';
+    const known=lit||state==='off', caption=known?(lit?'On':'Off'):(state==='unknown'?'Unknown':'Offline');
+    const attrs=row?.attributes||{},actions=row?.actions||[];
+    const adjustable=actions.some(a=>['set_brightness','set_color','set_temperature'].includes(a));
+    const small=card.classList.contains('small-widget');
+    const canvas=el('canvas','ha-lamp-face');canvas.width=480;canvas.height=360;
+    canvas.setAttribute('role','img');canvas.setAttribute('aria-label',(spec.hideDisplayName?'':title+' · ')+caption);
+    const g=canvas.getContext('2d');g.scale(2,2);
+    const fg=spec.textColor||'#eef6f2', accent=spec.accent||'#94d9bb';
+    const glow=lit&&Array.isArray(attrs.rgb_color)?'rgb('+attrs.rgb_color.join(',')+')':lit?'#ffd992':fg;
+    function circle(x,y,r,color,alpha=1){g.globalAlpha=alpha;g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,2*Math.PI);g.fill();g.globalAlpha=1;}
+    function line(x,y,x2,y2,color,width){g.strokeStyle=color;g.lineWidth=width;g.lineCap='round';g.beginPath();g.moveTo(x,y);g.lineTo(x2,y2);g.stroke();}
+    function text(value,x,y,size,max){g.fillStyle=fg;g.font='600 '+size+'px system-ui';g.fillText(value,x,y,max);}
+    if(!spec.hideDisplayName)text(title,14,23,small?20:16,210);
+    const cy=adjustable?42:spec.hideDisplayName?74:84, cx=adjustable?29:120;
+    g.save();g.translate(cx,cy);const scale=adjustable?.44:1;g.scale(scale,scale);
+    circle(0,0,45,glow,lit?.16:.08);circle(0,0,34,glow,lit?.18:.06);
+    g.strokeStyle=glow;g.lineWidth=3.3;g.beginPath();g.moveTo(-8,14);g.bezierCurveTo(-8,5,-19,2,-19,-10);
+    g.bezierCurveTo(-19,-34,19,-34,19,-10);g.bezierCurveTo(19,2,8,5,8,14);g.closePath();
+    if(lit){g.fillStyle=glow;g.fill();}g.stroke();
+    line(-7,20,7,20,glow,3);line(-4,25,4,25,glow,3);
+    if(lit)for(const angle of [-150,-120,-90,-60,-30]){const a=angle*Math.PI/180;line(27*Math.cos(a),-8+27*Math.sin(a),32*Math.cos(a),-8+32*Math.sin(a),glow,2);}
+    g.restore();
+    const baseline=adjustable?48:159;
+    text(caption,adjustable?60:18,baseline,small?26:adjustable?19:23,125);
+    if(actions.includes('toggle')&&known){line(180,baseline-7,212,baseline-7,lit?accent:'#45555c',20);circle(lit?212:180,baseline-7,7,lit?'#182730':'#d3dadd');}
+    if(adjustable){
+      if(actions.includes('set_brightness')){const pct=Math.round((attrs.brightness||0)*100/255);text('Brightness  '+pct+'%',12,77,13,210);line(14,90,226,90,'#344652',12);if(pct)line(14,90,14+2.12*pct,90,accent,12);}
+      if(actions.includes('set_color')){text('Colour',12,118,13,210);for(let i=0;i<216;i++){g.fillStyle='hsl('+i*360/216+' 85% 55%)';g.fillRect(12+i,125,1,15);}}
+      if(actions.includes('set_temperature'))text('Warm    '+(attrs.color_temp_kelvin||'—')+' K    Cool',12,167,14,210);
+    }
+    card.replaceChildren(canvas);
+  }
   function renderNativePreview(w,card){
     const spec=nativeSpec(w);card.classList.add('native-preview');card.style.backgroundColor=w.bgColor||'#192325';card.style.color=spec.textColor||'#eef6f2';card.style.setProperty('--widget-accent',spec.accent);
     if(spec.kind==='homeassistant'){
       const row=haCatalog?.entities?.find(r=>r.entity_id===spec.entityId && spec.haConnection===haCatalog.connection);
-      card.replaceChildren(el('strong','native-title',row?.name||w.name),el('span','native-value',row?[row.state,row.unit_of_measurement].filter(Boolean).join(' '):'—'));
+      const title=w.name??'';
+      if((row?.domain||spec.haDomain)==='light')renderLampPreview(card,spec,row,title);
+      else {
+        card.replaceChildren();
+        if(!spec.hideDisplayName)card.append(el('strong','native-title',title));
+        card.append(el('span','native-value',row?[row.state,row.unit_of_measurement].filter(Boolean).join(' '):'—'));
+      }
       return;
     }
     const installed=studioBinding(spec);
@@ -723,8 +763,7 @@
       return;
     }
     const printer=spec.kind==='bambu'?bambuPreview(spec):null;
-    const printerName=printer?.name||presentation.connectionName;
-    card.replaceChildren(el('strong','native-title',printerName||presentation.labels?.title||w.name||'Studio'));
+    card.replaceChildren(el('strong','native-title',w.name??''));
     if(!card.classList.contains('small-widget')||spec.kind!=='bambu'){
       if(spec.kind==='bambu'&&presentation.imageUrl){
         const image=el('img','package-artwork');image.src=presentation.imageUrl;image.alt='';image.draggable=false;card.append(image);
@@ -984,7 +1023,9 @@
   let haCatalog = null;
   function haSettings(panel, spec){
     const box=el('section','property-field'), status=el('p','muted');
-    panel.append(box);
+    const hide=el('input');hide.type='checkbox';hide.checked=spec.hideDisplayName===true;
+    hide.onchange=()=>change(()=>spec.hideDisplayName=hide.checked);
+    const toggle=el('label','property-field','Hide display name');toggle.prepend(hide);panel.append(toggle,box);
     function draw(){
       box.replaceChildren();
       const url=el('input'), tokenInput=el('input');
@@ -1316,6 +1357,21 @@
     const spec=nativeSpec(widget);
     return spec?['cpu','memory','gpu','disk'].includes(spec.kind):['CPU','MEMORY','STORAGE'].includes(widget.type);
   }
+  let homeRequest=false;
+  async function refreshHomePreviews(){
+    if(homeRequest||drag||!current()?.homeData.some(w=>nativeSpec(w)?.kind==='homeassistant'))return;
+    homeRequest=true;
+    const previous=haCatalog;
+    try{
+      const data=await(await api('/api/home-assistant/catalog')).json();
+      if(haCatalog===previous)haCatalog=data;
+    }catch{if(haCatalog===previous&&previous)haCatalog={...previous,entities:[]};}
+    finally{homeRequest=false;}
+    if(drag||working||!current()||mode!=='layout')return;
+    $('core-canvas').querySelectorAll('.canvas-widget').forEach((card,i)=>{
+      const w=current().homeData[i];if(w&&nativeSpec(w)?.kind==='homeassistant')renderNativePreview(w,card);
+    });
+  }
   async function refreshPrinterPreviews(){
     if(printerRequest||drag||document.hidden||mode!=='layout'||$('editor-content').hidden)return;
     const specs=current()?.homeData.map(nativeSpec).filter(spec=>spec?.kind==='bambu'&&/^[a-f0-9]{32}$/.test(spec.printerId))||[];
@@ -1551,7 +1607,7 @@
   setInterval(()=>{
     if(!snapshot||document.hidden||$('editor-content').hidden||working)return;
     if(mode==='pc')refreshPc();
-    if(mode==='layout'){refreshPreviewMetrics();refreshPrinterPreviews();}
+    if(mode==='layout'){refreshPreviewMetrics();refreshPrinterPreviews();refreshHomePreviews();}
   },5000);
 setInterval(()=>{if(!working&&!drag&&draft&&document.body.classList.contains('editing')){$('core-canvas').querySelectorAll('.canvas-widget').forEach((card,i)=>{const w=current().homeData[i];if(w&&nativeSpec(w)?.kind==='clock')renderNativePreview(w,card);});}},1000);
 })();

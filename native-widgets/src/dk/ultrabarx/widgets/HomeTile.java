@@ -42,6 +42,41 @@ final class HomeTile {
     private void rect(Canvas c,float x,float y,float r,float b,int color){
         paint.setColor(color);c.drawRoundRect(x,y,r,b,4,4,paint);
     }
+    private void circle(Canvas c,float x,float y,float radius,int color,int alpha){
+        paint.setColor(color);paint.setAlpha(alpha);c.drawCircle(x,y,radius,paint);paint.setAlpha(255);
+    }
+    private void line(Canvas c,float x,float y,float endX,float endY,int color,float width){
+        paint.setColor(color);paint.setStrokeWidth(width);paint.setStrokeCap(Paint.Cap.ROUND);
+        c.drawLine(x,y,endX,endY,paint);
+    }
+    private void drawLamp(Canvas c,String state,boolean hideName,boolean small){
+        boolean on="on".equals(state), known=on||"off".equals(state);
+        boolean adjustable=has("set_color")||has("set_temperature")||has("set_brightness");
+        int glow=on?0xffffd992:foreground;
+        JSONArray rgb=entity==null?null:attributes().optJSONArray("rgb_color");
+        if(on && rgb!=null && rgb.length()==3)glow=Color.rgb(rgb.optInt(0),rgb.optInt(1),rgb.optInt(2));
+        c.save();c.translate(adjustable?29:120,adjustable?42:hideName?74:84);
+        if(adjustable)c.scale(.44f,.44f);
+        circle(c,0,0,45,glow,on?41:20);circle(c,0,0,34,glow,on?46:15);
+        android.graphics.Path bulb=new android.graphics.Path();
+        bulb.moveTo(-8,14);bulb.cubicTo(-8,5,-19,2,-19,-10);bulb.cubicTo(-19,-34,19,-34,19,-10);
+        bulb.cubicTo(19,2,8,5,8,14);bulb.close();
+        paint.setColor(glow);paint.setStrokeWidth(3.3f);paint.setStyle(on?Paint.Style.FILL_AND_STROKE:Paint.Style.STROKE);
+        c.drawPath(bulb,paint);paint.setStyle(Paint.Style.FILL);
+        line(c,-7,20,7,20,glow,3);line(c,-4,25,4,25,glow,3);
+        if(on)for(int angle=-150;angle<=-30;angle+=30){
+            float x=(float)Math.cos(Math.toRadians(angle)),y=(float)Math.sin(Math.toRadians(angle));
+            line(c,27*x,-8+27*y,32*x,-8+32*y,glow,2);
+        }
+        c.restore();
+        int baseline=adjustable?48:159;
+        String caption=on?"On":known?"Off":"unknown".equals(state)?"Unknown":"Offline";
+        label(c,caption,adjustable?60:18,baseline,small?26:adjustable?19:23,foreground);
+        if(known && has("toggle")){
+            line(c,180,baseline-7,212,baseline-7,on?accent:0xff45555c,20);
+            circle(c,on?212:180,baseline-7,7,on?0xff182730:0xffd3dadd,255);
+        }
+    }
     void draw(Canvas c,View view,String id,JSONObject spec,boolean fresh){
         JSONObject next=fresh?spec.optJSONObject("haState"):null;
         if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id"))) {
@@ -51,10 +86,13 @@ final class HomeTile {
         c.save();c.scale(view.getWidth()/240f,view.getHeight()/180f);
         c.drawColor(Color.parseColor(spec.optString("background","#192325")));
         foreground=Color.parseColor(spec.optString("textColor","#eef6f2"));accent=Color.parseColor(spec.optString("accent","#94d9bb"));
-        label(c,entity==null?"Home Assistant":entity.optString("name"),12,24,17,foreground);
-        if(entity==null){label(c,spec.optString("entityId").isEmpty()?"Choose entity in Studio":"Offline",12,94,24,foreground);c.restore();return;}
+        boolean hideName=spec.optBoolean("hideDisplayName",false),small=view.getHeight()<160;
+        if(!hideName)label(c,spec.optString("_cardTitle"),12,24,small?20:16,foreground);
+        boolean lamp="light".equals(entity==null?spec.optString("haDomain"):entity.optString("domain"));
+        if(lamp)drawLamp(c,entity==null?"unavailable":entity.optString("state"),hideName,small);
+        if(entity==null){if(!lamp)label(c,spec.optString("entityId").isEmpty()?"Choose entity in Studio":"Offline",12,94,24,foreground);c.restore();return;}
         String state=entity.optString("state");
-        label(c,state+" "+(entity.isNull("unit_of_measurement")?"":entity.optString("unit_of_measurement")),12,54,24,accent);
+        if(!lamp)label(c,state+" "+(entity.isNull("unit_of_measurement")?"":entity.optString("unit_of_measurement")),12,54,24,accent);
         if("cover".equals(entity.optString("domain"))){
             float value=dragging?position:attributes().optInt("current_position","closed".equals(state)?0:100);
             rect(c,12,68,228,172,TRACK);
@@ -64,8 +102,8 @@ final class HomeTile {
             if(has("open_cover")||has("close_cover")||has("set_cover_position")) label(c,"Swipe up / down",20,163,14,foreground);
             if(has("stop_cover"))label(c,"Stop",177,52,16,foreground);
         }else{
-            if(has("toggle"))label(c,"Tap to switch",120,52,14,foreground);
-            else if(has("press")||has("turn_on"))label(c,has("press")?"Press":"Activate",130,52,17,foreground);
+            if(!lamp && has("toggle"))label(c,"Tap to switch",120,52,14,foreground);
+            else if(!lamp && (has("press")||has("turn_on")))label(c,has("press")?"Press":"Activate",130,52,17,foreground);
             if(has("set_brightness")){
                 int percent=Math.round(attributes().optInt("brightness",0)*100/255f);
                 label(c,"Brightness  "+percent+"%",12,77,13,foreground);

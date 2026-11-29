@@ -178,3 +178,6 @@ body.editing>.sidebar~main>.heading,body.editing .connect-panel,body.editing #di
 .module-result{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
 .module-result input{width:auto}
 .module-result .muted{font-size:12px;margin-left:auto;overflow-wrap:anywhere}
+
+.canvas-widget.native-preview:has(.ha-lamp-face){padding:0;display:block}
+.ha-lamp-face{width:100%;height:100%;display:block;pointer-events:none}

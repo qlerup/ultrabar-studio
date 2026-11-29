@@ -126,7 +126,7 @@ public final class BambuTile {
         canvas.drawRoundRect(box,radius,radius,p); p.setShader(null);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1); p.setColor(0x26ffffff); canvas.drawRoundRect(box,radius,radius,p); p.setStyle(Paint.Style.FILL);
         p.setColor(fresh(s)?accent:0xff74838b); canvas.drawCircle(24,28,3,p);
-        label(canvas,p,s.optString("name",title==null?"Bambu Lab":title),34,33,14,text,true,width-62);
+        label(canvas,p,spec.optString("_cardTitle",title==null?"":title),34,33,14,text,true,width-62);
         String primary = spec.optString("primary","progress"), value = metric(s,primary);
         Bitmap image = width >= 180 ? thumbnail(s) : null;
         boolean showArtwork = width >= 180 && (image != null || WidgetPresentation.hasArtwork(spec));

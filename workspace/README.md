@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.55 Windows
+# UltraBar Studio — 0.52.56 Windows
+
+## 0.52.56 update
+
+Home Assistent Sync lights have a full-card bulb and power switch in both full-size and compact grid slots. Studio refreshes Home Assistant previews while editing. Each entity card can hide its display name.
 
 ## 0.52.55 update
 
