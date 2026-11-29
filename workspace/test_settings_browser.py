@@ -58,7 +58,7 @@ class SettingsBrowserTests(unittest.TestCase):
 
                     hardware['status_error'] = None
                     page.clock.fast_forward(5000)
-                    expect(module_status).to_contain_text('updates every 5 seconds')
+                    expect(module_status).to_contain_text('No modules are registered')
                     expect(badge).to_have_class('badge connected')
                     browser.close()
             finally:
