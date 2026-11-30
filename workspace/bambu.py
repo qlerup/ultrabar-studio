@@ -352,7 +352,7 @@ class State:
             # SwapTek keeps the rack address when the mounted PrintTool reports live ID 0.
             if (type(address) is int and 0 <= address < 9 and type(live_id) is int and
                     live_id in (0, 16 + address) and type(packed) is int and 0 <= packed <= 0xffffffff):
-                self.data.setdefault('printtools', {})[address] = packed & 65535
+                self.data.setdefault('printtools', {})[address] = (packed & 65535, packed >> 16)
 
     def fresh(self, now):
         return self.report_at > 0 and 0 <= now - self.report_at < 30
@@ -393,6 +393,17 @@ class State:
         if action in ('light_on', 'light_off'):
             return 'lights_report' in patch and self.light() == ('on' if action == 'light_on' else 'off')
         return patch.get('gcode_state') in {'pause': ('PAUSE',), 'resume': ('RUNNING',), 'stop': ('IDLE', 'FINISH', 'FAILED')}.get(action, ())
+
+
+def nozzle_reading(tool, current, target, fresh, filament):
+    row = dict(tool=tool, temperature=current, **filament)
+    if (fresh and all(type(v) in (int,float) and math.isfinite(v) and 0 <= v < 65535 for v in (current,target))
+            and target > 0):
+        if abs(current-target) <= 2:
+            row['heatState'] = 'atTarget'
+        elif current < target:
+            row['heatState'] = 'heating'
+    return row
 
 
 class Link:
@@ -442,10 +453,13 @@ class Link:
             summary = '  ·  '.join(f'T{i} {v[0]} / {v[1]}°' for i, v in ordered_tools if len(tools) <= 2 or i == self.state.data.get('active_tool', 0))
             model = self.profile.get('model', 'generic')
             printtools = self.state.data.get('printtools') if model == 'h3c' else None
-            readings = sorted(printtools.items()) if printtools else [(tool, reading[0]) for tool, reading in ordered_tools]
+            readings = sorted(printtools.items()) if printtools else ordered_tools
+            if not readings and type(data.get('nozzle_temper')) in (int, float):
+                readings = [(0, (data['nozzle_temper'], data.get('nozzle_target_temper')))]
             data.update(name=self.profile['name'], model=model, connection=self.status, detail=self.detail, fresh=fresh,
                         controls=self.profile['controls'], busy=bool(self.queued or self.pending), light=self.state.light(),
-                        nozzles=summary, nozzle_readings=[dict(tool=tool, temperature=temperature, **self.state.filament(tool, bool(printtools))) for tool, temperature in readings])
+                        nozzles=summary, nozzle_readings=[nozzle_reading(tool, current, target, fresh, self.state.filament(tool, bool(printtools)))
+                                                       for tool, (current, target) in readings])
             data['control_reason'] = ('Enable controls in Studio' if not self.profile['controls'] else
                                       'Waiting for live printer status' if not fresh else
                                       'Waiting for printer confirmation' if self.queued or self.pending else

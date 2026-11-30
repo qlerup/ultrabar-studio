@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.75 Windows
+# UltraBar Studio — 0.52.76 Windows
+
+## 0.52.76 update
+
+Printer telemetry exposes the heating state of each reported nozzle to widget panels, including multi-tool racks and single-nozzle printers.
 
 ## 0.52.75 update
 
