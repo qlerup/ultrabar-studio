@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.72 Windows
+# UltraBar Studio — 0.52.73 Windows
+
+## 0.52.73 update
+
+Studio restores the native widget connection when Core returns after a Wi-Fi ADB interruption or device restart.
 
 ## 0.52.72 update
 

@@ -9,6 +9,20 @@ def card(key,drive):
 
 
 class NativeWidgetTests(unittest.TestCase):
+    def test_widget_forward_survives_transport_loss_and_port_reuse(self):
+        from unittest.mock import Mock
+        from native_widgets import widget_forward
+        server = Mock()
+        server.DeviceError = RuntimeError
+        server.adb.side_effect = ['core tcp:1234 tcp:27042']
+        self.assertEqual(widget_forward(server, 'core', '1234'), '1234')
+        server.adb.side_effect = ['', '']
+        self.assertEqual(widget_forward(server, 'core', '1234'), '1234')
+        server.adb.assert_called_with('-s', 'core', 'forward', '--no-rebind', 'tcp:1234', 'tcp:27042')
+        server.adb.side_effect = ['other tcp:1234 tcp:27042', RuntimeError('busy'), '4321']
+        self.assertEqual(widget_forward(server, 'core', '1234'), '4321')
+        server.adb.assert_called_with('-s', 'core', 'forward', 'tcp:0', 'tcp:27042')
+
     def test_folder_preview_order_limit_and_return_destination(self):
         target = 'studio_folder_' + 'b' * 32
         folder, back = card('a','all'), card('b','all')

@@ -21,6 +21,28 @@ RUNTIME_SHA = 'fc60c38a6acb42d9eb2d5c0474bf84fd671c14870b9cab43129b38c5e364bb13'
 SUPPORTED_LINEOS = {'1.0.8', '1.0.9'}
 
 
+WIDGET_ENDPOINT = 'tcp:27042'
+
+
+def has_widget_forward(adb, target, port):
+    rows = adb('-s', target, 'forward', '--list').splitlines()
+    return any(row.split() == [target, 'tcp:'+port, WIDGET_ENDPOINT] for row in rows)
+
+
+def widget_forward(server, target, port):
+    adb = server.adb
+    if port:
+        if has_widget_forward(adb, target, port):
+            return port
+        try:
+            adb('-s', target, 'forward', '--no-rebind', 'tcp:'+port, WIDGET_ENDPOINT)
+            return port
+        except server.DeviceError:
+            # A different listener may have claimed the old port during disconnect.
+            pass
+    return adb('-s', target, 'forward', 'tcp:0', WIDGET_ENDPOINT)
+
+
 def install_runtime(server, target, source):
     def checksum(path):
         result = server.adb('-s', target, 'shell', f'if [ -f {path} ]; then sha256sum {path}; fi')
@@ -352,7 +374,8 @@ class NativeWidgets:
                     pending_alerts = [a for a in pending_alerts if now - a[1] < 8 and a[2] in options]
                     wake_sent.intersection_update(pending_alerts)
                     new_pid = int(adb('-s', target, 'shell', 'pidof', PACKAGE).split()[0])
-                    if session is None or session.is_detached or pid != new_pid:
+                    route_missing = port and not has_widget_forward(adb, target, port)
+                    if session is None or session.is_detached or pid != new_pid or route_missing:
                         self.ready.clear()
                         if adb('-s', target, 'shell', 'getprop', 'ro.serialno') != self.device_id:
                             self.status = 'Core identity changed; reconnect in Studio'
@@ -370,8 +393,9 @@ class NativeWidgets:
                         self.start_runtime(target)
                         if session and not session.is_detached:
                             session.detach()
-                        if port is None:
-                            port = adb('-s', target, 'forward', 'tcp:0', 'tcp:27042')
+                        new_port = widget_forward(self.server, target, port)
+                        if new_port != port or remote is None:
+                            port = new_port
                             remote = frida.get_device_manager().add_remote_device('127.0.0.1:'+port, token=self.token)
                         self.status = 'Loading native widgets into Core home'
                         session = remote.attach(new_pid)
@@ -463,6 +487,8 @@ class NativeWidgets:
                     except Exception: pass
                 session.detach()
             if port:
-                try: adb('-s', target, 'forward', '--remove', 'tcp:'+port)
+                try:
+                    if has_widget_forward(adb, target, port):
+                        adb('-s', target, 'forward', '--remove', 'tcp:'+port)
                 except Exception: pass
             self.ready.clear()
