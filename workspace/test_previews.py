@@ -35,7 +35,7 @@ class PreviewTests(unittest.TestCase):
     def test_missing_artwork_does_not_copy_another_cube(self):
         devices = [{'serial': '0000000000000001', 'type': 'VIVO_CUBE'}]
         result = cube_previews(devices, 'device', lambda *a, **kw: '')
-        self.assertNotIn('image', result[devices[0]['serial']])
+        self.assertTrue(result[devices[0]['serial']]['default'])
 
     def test_revision_changes_with_config_or_package_metadata(self):
         original = revision({'profiles': [1]}, 'device', lambda *a: 'package 123 1')

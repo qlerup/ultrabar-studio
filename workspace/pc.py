@@ -177,6 +177,13 @@ class Companion:
                             return
                 elif kind == 'pc':
                     self.execute_pc(value)
+                elif kind == 'placed_pc':
+                    import window_placement
+                    action, layout = value
+                    ref = window_placement.launch(validate_action(action))
+                    if cancelled.is_set() or self.stop.is_set() or self.server.connection.get('target') != target:
+                        return
+                    window_placement.apply(ref, layout)
                 elif kind == 'media':
                     destination, (windows_key, android_key) = value
                     if destination == 'pc':
@@ -323,6 +330,39 @@ def register_pc(server):
             server.native_widgets.prepare(snapshot['profiles'], server.connection['target'], compact_profiles)
             server.native_widgets.configure(snapshot['profiles'], server.connection['target'], compact_profiles)
         return jsonify(status=companion.status)
+
+    placement_sessions = {}
+    placement_lock = threading.Lock()
+
+    @server.app.post('/api/pc/window/<operation>')
+    def window_setup(operation):
+        import window_placement
+        data = request.get_json(silent=True) or {}
+        device = (server.connection.get('snapshot') or {}).get('device_id')
+        if not device or device != data.get('device_id'):
+            raise EditError('Reconnect to the selected Core before setting up placement.')
+        saved = {a['id']:a for a in companion.actions() if a.get('device_id') == device}
+        kind, action = sequences.steps([data.get('action')], saved)[0]
+        if kind != 'pc':
+            raise EditError('Choose an Open website or Open PC program step.')
+        source = {k:action[k] for k in ('kind','target')}
+        with placement_lock:
+            for token in list(placement_sessions):
+                if placement_sessions[token][0] < time.monotonic():
+                    del placement_sessions[token]
+            if operation == 'capture':
+                session = placement_sessions.get(data.get('token'))
+                if not session or session[1:3] != (device, source):
+                    raise EditError('Open this target again before saving its position.')
+                layout = window_placement.capture(session[3])
+                return jsonify(layout=layout,source=source)
+        if operation != 'open':
+            raise EditError('Unknown placement operation.')
+        ref = window_placement.launch(validate_action(action))
+        token = uuid.uuid4().hex
+        with placement_lock:
+            placement_sessions[token] = (time.monotonic()+1800, device, source, ref)
+        return jsonify(token=token)
 
     @server.app.post('/api/pc/website-step')
     def website_step():

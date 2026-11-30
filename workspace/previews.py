@@ -75,14 +75,17 @@ def cube_previews(devices, target, adb):
         if device['type'] != 'VIVO_CUBE' or not re.fullmatch(r'[0-9A-Fa-f]{16}', serial):
             continue
         candidates=[]
+        read_error=False
         for name in dict.fromkeys((serial.upper(),serial.lower())):
             path=f'{PACKAGE_DIR}/{name}.tgz'
             try:
-                meta=adb('-s',target,'shell','stat','-c','%s %Y',path).split()
+                meta=adb('-s',target,'shell',f"if [ -f {path} ]; then stat -c '%s %Y' {path}; fi").split()
                 if len(meta)==2 and all(v.isdigit() for v in meta):candidates.append((int(meta[1]),int(meta[0]),path))
-            except Exception:continue
+            except Exception:read_error=True
         if not candidates:
-            results[serial]={'error':'No saved artwork on CoreBAR'};continue
+            results[serial]=({'error':'Could not read artwork from CoreBAR'} if read_error else
+                             {'default':True,'source':'Default VivoCube artwork'})
+            continue
         _,size,path=max(candidates)
         try:
             if not 0 < size <= 8 * 1024 * 1024:

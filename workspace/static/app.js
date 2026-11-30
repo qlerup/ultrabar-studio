@@ -86,7 +86,7 @@ function createHardwareUnit(device=null){
     if(device.type==='KNOB_KEY'){face.append(el('span','knob-dial'));}
     else if(device.type==='DOT_KEY'){face.append(el('span','dot-button'),el('span','dot-button'),el('span','dot-slider'));}
     else if(device.type==='SENSE_CUBE'){face.append(el('span','sense-eye'));}
-    else{const display=el('span','cube-screen',device.type==='VIVO_CUBE'?(cubeImages[device.serial]?.error||'Loading artwork...'):'?');if(device.type==='VIVO_CUBE')display.title=cubeImages[device.serial]?.source||cubeImages[device.serial]?.error||'Reading saved artwork';if(cubeImages[device.serial]?.url){display.textContent='';const img=el('img','cube-artwork');img.src=cubeImages[device.serial].url;img.alt='Saved VivoCube artwork';img.draggable=false;display.append(img);};face.append(display);}
+    else{const display=el('span','cube-screen',device.type==='VIVO_CUBE'?(cubeImages[device.serial]?.error||'Loading artwork...'):'?');if(device.type==='VIVO_CUBE')display.title=cubeImages[device.serial]?.source||cubeImages[device.serial]?.error||'Reading saved artwork';if(cubeImages[device.serial]?.url){display.textContent='';const img=el('img','cube-artwork');img.src=cubeImages[device.serial].url;img.alt=cubeImages[device.serial].source||'VivoCube artwork';img.draggable=false;display.append(img);};face.append(display);}
     unit.append(face,el('span','unit-name',names[device.type]||device.name),el('span','unit-state',device.online===true?'Online':device.online===false?'Offline':'Unknown'));
   return unit;
 }
@@ -370,6 +370,9 @@ async function captureCubes(){
         const bytes=Uint8Array.from(atob(entry.image),c=>c.charCodeAt(0));
         if(cubeImages[serial]?.url)URL.revokeObjectURL(cubeImages[serial].url);
         cubeImages[serial]={url:URL.createObjectURL(new Blob([bytes],{type:'image/png'})),source:entry.source};
+      }else if(entry.default){
+        if(cubeImages[serial]?.url)URL.revokeObjectURL(cubeImages[serial].url);
+        cubeImages[serial]={url:'/static/vivo-default.png',source:entry.source};
       }else if(!cubeImages[serial]?.url)cubeImages[serial]=entry;
     }
     renderHardware();

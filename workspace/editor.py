@@ -590,7 +590,7 @@ def register_editor(server):
             validate(profiles, base, permitted)
             from sequences import LOCAL_TYPES, local_step, scenes, steps
             for scene in scenes(profiles):
-                if scene.get('_studioSequence') or any(isinstance(a,dict) and a.get('type')=='STUDIO_DELAY' for a in scene['actions']):
+                if scene.get('_studioSequence') or any(isinstance(a,dict) and a.get('type') in ('STUDIO_DELAY','STUDIO_PLACE_WINDOW') for a in scene['actions']):
                     steps(scene['actions'], {a['id']:a for a in server.companion.actions() if a.get('device_id') == snapshot['device_id']})
                 else:
                     for action in scene['actions']:

@@ -350,6 +350,27 @@ class ActionWizardTests(unittest.TestCase):
             page.locator('#draft-save').click()
             expect(page.locator('#draft-status')).to_contain_text('Draft saved')
 
+    def test_window_placement_links_to_the_opened_website(self):
+        layout=dict(display='DISPLAY2',monitor='monitor-2',rect=[12,24,800,600],maximized=False)
+        with sync_playwright() as pw, self.workspace(pw,empty=True) as (page,host,*_), patch('window_placement.launch',return_value='tracked') as launch, patch('window_placement.capture',return_value=layout) as capture:
+            page.locator('#action-devices [data-layout-key="0000000000000001"]').click()
+            page.locator('#module-control-map [data-control="0"]').click()
+            page.locator('[data-input-key="0:singleClick"]').click()
+            page.locator('[data-action-type="website"]').click()
+            page.locator('#action-target').fill('https://github.com')
+            page.locator('#action-setup-submit').click()
+            page.locator('[data-action-type="place"]').click()
+            expect(page.locator('#placement-source')).to_contain_text('https://github.com')
+            expect(page.locator('#action-setup-submit')).to_be_disabled()
+            page.locator('#placement-open').click()
+            page.locator('#action-setup-submit').click()
+            expect(page.locator('.placement-parent')).to_contain_text('Linked to Place window')
+            expect(page.locator('.placement-child')).to_contain_text('DISPLAY2')
+            self.assertEqual(launch.call_args.args[0]['target'],'https://github.com')
+            capture.assert_called_once_with('tracked')
+            page.locator('#draft-save').click()
+            expect(page.locator('#draft-status')).to_contain_text('Draft saved')
+
     def test_delay_is_visible_on_drop_and_keeps_unit_in_saved_sequence(self):
         with sync_playwright() as pw, self.workspace(pw,empty=True) as (page,host,*_):
             page.locator('#action-devices [data-layout-key="0000000000000001"]').click()

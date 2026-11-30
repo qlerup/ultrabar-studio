@@ -77,6 +77,14 @@ def steps(actions, saved):
             raise EditError('Invalid sequence step.')
         if action.get('type') in LOCAL_TYPES:
             result.append(local_step(action))
+        elif action.get('type') == 'STUDIO_PLACE_WINDOW':
+            from window_placement import validate
+            if not result or result[-1][0] != 'pc':
+                raise EditError('Place window must immediately follow Open website or Open PC program.')
+            source = result[-1][1]
+            if action.get('source') != {k:source[k] for k in ('kind','target')}:
+                raise EditError('The linked target changed. Open it again and save its position.')
+            result[-1] = ('placed_pc', (source, validate(action.get('layout'))))
         elif action.get('type') == 'STUDIO_DELAY':
             result.append(('delay', duration(action)))
         elif action.get('type') == 'ACTIVITY' and PACKAGE.fullmatch(str(first_value(action))):
@@ -113,7 +121,7 @@ def compile_profiles(server, profiles, device):
     for scene in scenes(wire):
         actions = scene['actions']
         managed = scene.pop('_studioSequence', False)
-        if actions and (managed or any(a.get('type') == 'STUDIO_DELAY' for a in actions)):
+        if actions and (managed or any(a.get('type') in ('STUDIO_DELAY','STUDIO_PLACE_WINDOW') for a in actions)):
             saved = {a['id']: a for a in server.companion.actions() if a.get('device_id') == device}
             steps(actions, saved)
             scene['actions'] = [trigger(server.DATA_DIR, device, actions)]

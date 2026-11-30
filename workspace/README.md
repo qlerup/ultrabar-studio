@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.73 Windows
+# UltraBar Studio — 0.52.74 Windows
+
+## 0.52.74 update
+
+Add Place window immediately after Open website or Open PC program. Open the linked target, arrange or maximize it on the desired display, and save its position. Both steps are marked in the sequence. VivoCubes without saved artwork show the default image in the overview.
 
 ## 0.52.73 update
 

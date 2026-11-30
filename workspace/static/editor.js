@@ -1410,7 +1410,17 @@
   const mediaOperations={volume:{up:'Volume up',down:'Volume down'},mute:{toggle:'Mute / unmute'},music:{playPause:'Play / pause',stop:'Stop',next:'Next track',previous:'Previous track'}};
   function mediaType(action){return {STUDIO_VOLUME:'volume',STUDIO_MUTE:'mute',STUDIO_MUSIC:'music'}[action.type];}
   function savedPcAction(a){if(a.type==='STUDIO_WEBSITE')return {...a,kind:'url'};return a.type==='PC_CONTROL'?pcActions.find(p=>p.id===a.values?.[0]?.value?.payload?.params?.id):null;}
+  let placementToken=null, placementGeneration=0;
+  function placementParent(){return inputScene()?.actions?.[(editingActionIndex??insertActionIndex)-1];}
+  function linkedPlacement(parent,step){
+    const src=parent&&savedPcAction(parent);
+    return step?.type==='STUDIO_PLACE_WINDOW'&&src&&src.kind===step.source?.kind&&src.target===step.source?.target;
+  }
+  function placementLabel(layout){
+    return layout.display.split('\\').pop()+' / '+(layout.maximized?'Maximized':layout.rect[2]+' × '+layout.rect[3]+' at '+layout.rect[0]+', '+layout.rect[1]);
+  }
   function actionName(a){
+    if(a.type==='STUDIO_PLACE_WINDOW')return 'Place window';
     if(mediaType(a))return mediaOperations[mediaType(a)][a.operation];
     if(a.type==='STUDIO_DELAY')return 'Delay';
     if(a.type==='ACTIVITY')return 'Launch '+readableAppName(a.values?.[0]?.value);
@@ -1419,17 +1429,18 @@
     const label=a.name||payload?.action||a.type||'Action';
     return ({startApp:'Open PC program',PC_CONTROL:'PC action',PC_VOLUME:'Volume control',PC_MEDIA:'Media control'})[label]||label.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2');
   }
-  function actionDetail(a){if(mediaType(a))return a.destination==='core'?'Core':'PC';if(a.type==='STUDIO_DELAY')return a.amount+' '+a.unit;const saved=savedPcAction(a);return saved?`${saved.kind==='url'?'Website':'PC program'} / ${saved.target}`:a.type==='ACTIVITY'?'Opens on CoreBAR':'Existing device action';}
+  function actionDetail(a){if(a.type==='STUDIO_PLACE_WINDOW')return placementLabel(a.layout);if(mediaType(a))return a.destination==='core'?'Core':'PC';if(a.type==='STUDIO_DELAY')return a.amount+' '+a.unit;const saved=savedPcAction(a);return saved?`${saved.kind==='url'?'Website':'PC program'} / ${saved.target}`:a.type==='ACTIVITY'?'Opens on CoreBAR':'Existing device action';}
   function pcParam(a){return {output:10,payload:{action:'studioAction',params:{id:a.id}}};}
   function pcAction(a){return {type:'PC_CONTROL',values:[{id:'1',value:pcParam(a)}]};}
   function actionLibrary(){
     const list=[...apps,...storePresets].filter(w=>w.type==='APPS').map(w=>({type:'ACTIVITY',id:'activity',values:[{id:'1',value:w.id}]}));list.push(...pcActions.map(pcAction));
     function walk(v){if(!v||typeof v!=='object')return;if(Array.isArray(v.actions))list.push(...v.actions);else Object.values(v).forEach(walk);}
-    draft.profiles.forEach(p=>walk(p.module));const seen=new Set();return list.filter(a=>{if(a.type==='STUDIO_WEBSITE'||mediaType(a))return false;
+    draft.profiles.forEach(p=>walk(p.module));const seen=new Set();return list.filter(a=>{if(a.type==='STUDIO_WEBSITE'||a.type==='STUDIO_PLACE_WINDOW'||mediaType(a))return false;
       if(a.values?.[0]?.value?.payload?.action==='studioAction'){const saved=savedPcAction(a);if(!saved||saved.kind==='url')return false;}
       const key=JSON.stringify(a);if(seen.has(key))return false;seen.add(key);return true;});
   }
   function resetActionComposer(){
+    placementToken=null;placementGeneration++;
     actionType='';editingActionIndex=null;insertActionIndex=null;actionChoiceItems=[];
     $('action-setup-form').reset();$('action-setup-error').textContent='';$('action-feedback').textContent='';
     $('action-step-settings').hidden=true;
@@ -1442,6 +1453,7 @@
     for(const b of document.querySelectorAll('[data-action-type]')){b.setAttribute('aria-pressed',String(b.dataset.actionType===actionType));if(b.dataset.actionType==='existing')b.hidden=!other.length;}
     $('action-step-settings').hidden=!inputKey||!actionType;
     if(!actionType)return;
+    $('placement-fields').hidden=actionType!=='place';
     const custom=actionType==='website'||actionType==='program';
     const operations=mediaOperations[actionType];
     $('action-media-fields').hidden=!operations;
@@ -1450,7 +1462,7 @@
       if(select.dataset.type!==actionType){select.replaceChildren();for(const [value,label] of Object.entries(operations))option(select,value,label);select.dataset.type=actionType;}
       $('action-media-operation-field').hidden=actionType==='mute';
     }
-    $('action-target-fields').hidden=!custom;$('action-choice-field').hidden=custom||!!operations||actionType==='delay';
+    $('action-target-fields').hidden=!custom;$('action-choice-field').hidden=custom||!!operations||actionType==='delay'||actionType==='place';
     $('action-delay-fields').hidden=actionType!=='delay';$('action-delay-amount').disabled=actionType!=='delay';
     $('action-target').required=custom;$('action-choice').required=!custom;
     $('action-target').disabled=!custom;
@@ -1463,6 +1475,18 @@
     $('action-settings-help').textContent=operations?'Keep Studio connected to run this control.':actionType==='delay'?'Studio waits on this PC before running the next action. Keep Studio connected.':custom?(actionType==='website'?'Opens in your default PC browser. Keep Studio running on this PC.':'Choose an existing .exe file on this PC. Keep Studio running for this action to work.'):actionType==='core-app'?'The app opens on CoreBAR when you use this input.':'Choose an action already configured for this device. PC controls may require their original PC software.';
     $('action-setup-submit').textContent=editingActionIndex===null?'Add action':'Update action';
     $('action-choice-empty').hidden=true;$('action-setup-submit').disabled=actionSaving;
+    if(actionType==='place'){
+      const prev=placementParent(), target=prev&&savedPcAction(prev);
+      $('action-step-settings-title').textContent='Place window';
+      $('action-settings-help').textContent='Save the display, size and position of the window opened by the preceding action.';
+      $('placement-source').textContent=target?'Linked to '+actionName(prev)+' — '+target.target:'Add Place window immediately after Open website or Open PC program.';
+      $('placement-guide').textContent=placementToken?'Move or maximize the opened window, then save its position.':'';
+      $('placement-open').disabled=!target||actionSaving;
+      $('action-choice').disabled=true;
+      $('action-setup-submit').textContent='Save position';
+      $('action-setup-submit').disabled=!placementToken||actionSaving;
+      return;
+    }
     if(custom||operations||actionType==='delay'){$('action-choice').disabled=true;return;}
     const select=$('action-choice'),previous=select.selectedOptions[0]?.dataset.identity;select.replaceChildren();
     if(actionType==='core-app'){
@@ -1492,7 +1516,7 @@
     (mediaOperations[type]?$('action-media-destination'):type==='delay'?$('action-delay-amount'):type==='website'||type==='program'?$('action-target'):$('action-choice')).focus();
   }
   function isStudioStep(step){
-    return !!mediaType(step)||step.type==='STUDIO_DELAY'||step.type==='ACTIVITY'||Boolean(savedPcAction(step));
+    return step.type==='STUDIO_PLACE_WINDOW'||!!mediaType(step)||step.type==='STUDIO_DELAY'||step.type==='ACTIVITY'||Boolean(savedPcAction(step));
   }
   function updateSequenceMode(scene){
     if(scene.actions.length&&scene.actions.every(isStudioStep))scene._studioSequence=true;
@@ -1501,6 +1525,7 @@
   function checkSequenceAction(action){
     const others=(inputScene()?.actions||[]).filter((_,i)=>i!==editingActionIndex);
     const sequence=[...others,action];
+    if(sequence.some(step=>step.type==='STUDIO_PLACE_WINDOW')&&!sequence.every(isStudioStep))throw new Error('Place window requires a Studio-managed sequence. Remove legacy controls first.');
     if(sequence.some(step=>step.type==='STUDIO_DELAY')&&!sequence.every(isStudioStep))throw new Error('Delay works with Studio PC actions and Core apps. Remove legacy controls from this sequence first.');
   }
   function commitWizardAction(a,artwork=null){
@@ -1520,14 +1545,14 @@
     actionSaving=true;updateControls();
     try{
       checkSequenceAction(action);
-      const artwork=action.type==='STUDIO_DELAY'?null:await prepareVivoPicture(action);
+      const artwork=['STUDIO_DELAY','STUDIO_PLACE_WINDOW'].includes(action.type)?null:await prepareVivoPicture(action);
       if(context===[draft?.device_id,current()?.id,moduleSerial,inputKey].join('|'))commitWizardAction(action,artwork);
     }catch(error){$('action-feedback').textContent=error.message;}
     finally{actionSaving=false;updateControls();renderActionLibrary();}
   }
   function editAssignedAction(a,index){
     resetActionComposer();editingActionIndex=index;const saved=savedPcAction(a);
-    actionType=mediaType(a)||(a.type==='STUDIO_DELAY'?'delay':a.type==='ACTIVITY'?'core-app':saved?(saved.kind==='url'?'website':'program'):a.type?.startsWith('PC_')?'pc-action':'existing');
+    actionType=mediaType(a)||(a.type==='STUDIO_PLACE_WINDOW'?'place':a.type==='STUDIO_DELAY'?'delay':a.type==='ACTIVITY'?'core-app':saved?(saved.kind==='url'?'website':'program'):a.type?.startsWith('PC_')?'pc-action':'existing');
     renderActionLibrary();renderSequence();
     if(mediaType(a)){$('action-media-destination').value=a.destination;$('action-media-operation').value=a.operation;}
     else if(actionType==='delay'){$('action-delay-amount').value=a.amount;$('action-delay-unit').value=a.unit;}
@@ -1540,6 +1565,17 @@
     draggable(b,{kind:'action-template',type:b.dataset.actionType});
   }
   $('action-setup-cancel').onclick=()=>{if(actionSaving)return;resetActionComposer();renderActionLibrary();renderSequence();};
+  $('placement-open').onclick=async()=>{
+    const generation=placementGeneration, action=placementParent();
+    if(!action||actionSaving)return;
+    actionSaving=true;placementToken=null;renderActionLibrary();
+    $('action-setup-error').textContent='';$('placement-guide').textContent='Opening the target window…';
+    try{
+      const data=await(await api('/api/pc/window/open',{method:'POST',body:JSON.stringify({device_id:draft.device_id,action})})).json();
+      if(placementGeneration===generation)placementToken=data.token;
+    }catch(error){$('action-setup-error').textContent=error.message;}
+    finally{actionSaving=false;renderActionLibrary();}
+  };
   $('action-browse-program').onclick=async()=>{
     const browse=$('action-browse-program'),context=[draft.device_id,current().id,moduleSerial,inputKey,actionType].join('|');browse.disabled=true;
     try{const data=await(await api('/api/pc/browse',{method:'POST',body:'{}'})).json();if(context===[draft?.device_id,current()?.id,moduleSerial,inputKey,actionType].join('|')&&data.path)$('action-target').value=data.path;}
@@ -1555,7 +1591,10 @@
     actionSaving=true;busy=true;updateControls();$('action-setup-submit').disabled=true;
     try{
       let action;
-      if(actionType==='delay'){
+      if(actionType==='place'){
+        const data=await(await api('/api/pc/window/capture',{method:'POST',body:JSON.stringify({device_id:draft.device_id,action:placementParent(),token:placementToken})})).json();
+        action={type:'STUDIO_PLACE_WINDOW',source:data.source,layout:data.layout};
+      }else if(actionType==='delay'){
         const amount=$('action-delay-amount').valueAsNumber,unit=$('action-delay-unit').value;
         const ms=amount*({ms:1,s:1000,min:60000}[unit]), rounded=Math.round(ms);
         if(!Number.isSafeInteger(rounded)||rounded<1||Math.abs(ms-rounded)>Number.EPSILON*Math.max(ms,1))throw new Error('Choose a positive duration in whole milliseconds.');
@@ -1568,7 +1607,7 @@
       else action=actionChoiceItems[Number($('action-choice').value)];
       if(!action)throw new Error('Choose an action first.');
       checkSequenceAction(action);
-      const artwork=action.type==='STUDIO_DELAY'?null:await prepareVivoPicture(action);
+      const artwork=['STUDIO_DELAY','STUDIO_PLACE_WINDOW'].includes(action.type)?null:await prepareVivoPicture(action);
       if(context!==[draft?.device_id,current()?.id,moduleSerial,inputKey].join('|'))throw new Error('The selected input changed. Select the input again to assign the action.');
       commitWizardAction(action,artwork);
     }catch(error){$('action-setup-error').textContent=error.message;}
@@ -1585,11 +1624,17 @@
     const box=$('action-sequence');box.replaceChildren();$('assigned-actions').hidden=!inputKey;$('action-input-title').textContent=currentInput()?'Actions for '+currentInput().label:'Assigned actions';
     const actions=inputScene()?.actions||[];
     const pending=actionType&&editingActionIndex===null?insertActionIndex:null;
-    actions.forEach((a,i)=>{const row=el('div','sequence-item');row.append(el('span','step-number',String(i+1+(pending!==null&&i>=pending?1:0)).padStart(2,'0')),el('strong','',actionName(a)),el('small','muted',actionDetail(a)));const controls=el('div','sequence-buttons');controls.append(button('Edit',()=>editAssignedAction(a,i)),button('↑',()=>moveAction(i,Math.max(0,i-1))),button('↓',()=>moveAction(i,Math.min(actions.length,i+2))),button('Remove',()=>{resetActionComposer();change(()=>{const scene=inputScene();scene.actions.splice(i,1);updateSequenceMode(scene);});}));row.append(controls);draggable(row,{kind:'action-move',index:i});dropzone(row,(data,event)=>{const bounds=row.getBoundingClientRect();dropAction(data,i+(event.clientY>bounds.top+bounds.height/2?1:0));});box.append(row);});
+    actions.forEach((a,i)=>{const row=el('div','sequence-item');
+      const linked=linkedPlacement(actions[i-1],a), hasChild=linkedPlacement(a,actions[i+1])||(actionType==='place'&&pending===i+1&&Boolean(savedPcAction(a)));
+      if(linked||hasChild)row.classList.add(linked?'placement-child':'placement-parent');
+      row.append(el('span','step-number',String(i+1+(pending!==null&&i>=pending?1:0)).padStart(2,'0')),el('strong','',actionName(a)),el('small','muted',a.type==='STUDIO_PLACE_WINDOW'?(linked?'↳ '+actionName(actions[i-1])+' · '+actionDetail(a):'Link broken · edit and save a new position'):hasChild?actionDetail(a)+' · Linked to Place window':actionDetail(a)));const controls=el('div','sequence-buttons');controls.append(button('Edit',()=>editAssignedAction(a,i)),button('↑',()=>moveAction(i,Math.max(0,i-1))),button('↓',()=>moveAction(i,Math.min(actions.length,i+2))),button('Remove',()=>{resetActionComposer();change(()=>{const scene=inputScene();scene.actions.splice(i,1);updateSequenceMode(scene);});}));row.append(controls);draggable(row,{kind:'action-move',index:i});dropzone(row,(data,event)=>{const bounds=row.getBoundingClientRect();dropAction(data,i+(event.clientY>bounds.top+bounds.height/2?1:0));});box.append(row);});
     if(pending!==null){
       const row=el('div','sequence-item sequence-pending');
       const label=document.querySelector('[data-action-type="'+actionType+'"] strong').textContent;
-      row.append(el('span','step-number',String(pending+1).padStart(2,'0')),el('strong','',label),el('small','muted','Setup in progress'));
+      const parent=actionType==='place'&&placementParent();
+      const pairing=parent&&savedPcAction(parent);
+      if(pairing)row.classList.add('placement-child');
+      row.append(el('span','step-number',String(pending+1).padStart(2,'0')),el('strong','',label),el('small','muted',pairing?'Linked to '+actionName(parent):'Setup in progress'));
       box.insertBefore(row,box.children[pending]||null);
       dropzone(row,data=>dropAction(data,pending));
     }
