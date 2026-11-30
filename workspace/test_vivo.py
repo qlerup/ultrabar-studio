@@ -135,7 +135,9 @@ class VivoTests(unittest.TestCase):
     def test_latest_artwork_cache_case_is_used(self):
         raw=vivo.build_package(None);paths=[]
         def adb(*args,**kwargs):
-            if 'stat' in args:return str(len(raw))+(' 20' if args[-1].endswith(SERIAL.lower()+'.tgz') else ' 10')
+            if args[2]=='shell':
+                self.assertIn("stat -c '%s %Y'",args[-1])
+                return str(len(raw))+(' 20' if SERIAL.lower()+'.tgz' in args[-1] else ' 10')
             paths.append(args[-1]);return raw
         result=previews.cube_previews([dict(serial=SERIAL,type='VIVO_CUBE')],'target',adb)
         self.assertIn('image',result[SERIAL]);self.assertTrue(paths[0].endswith(SERIAL.lower()+'.tgz'))
