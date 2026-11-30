@@ -397,12 +397,9 @@ class State:
 
 def nozzle_reading(tool, current, target, fresh, filament):
     row = dict(tool=tool, temperature=current, **filament)
-    if (fresh and all(type(v) in (int,float) and math.isfinite(v) and 0 <= v < 65535 for v in (current,target))
-            and target > 0):
-        if abs(current-target) <= 2:
-            row['heatState'] = 'atTarget'
-        elif current < target:
-            row['heatState'] = 'heating'
+    if fresh and all(type(v) in (int, float) and math.isfinite(v) and 0 <= v < 65535
+                     for v in (current, target)):
+        row['target'] = target
     return row
 
 

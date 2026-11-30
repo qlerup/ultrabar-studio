@@ -148,7 +148,7 @@ class ProtocolTests(unittest.TestCase):
             payload = manager.sample()[printer['id']]
             self.assertTrue(payload['fresh'])
             self.assertEqual(payload['nozzle_readings'], [
-                dict(tool=slot, temperature=value, **({'heatState':'atTarget'} if slot==0 else {})) for slot, value in enumerate(temperatures)
+                dict(tool=slot, temperature=value, target=220 if slot==0 else 0) for slot, value in enumerate(temperatures)
             ])
             self.assertEqual(payload['nozzle_temper'], 218)
 
@@ -156,20 +156,18 @@ class ProtocolTests(unittest.TestCase):
             accept(103, nozzle=dict(info=[dict(id=0, addr_id=8), dict(id=16, addr_id=8, temp=1), None]))
             temperatures[0], temperatures[8] = 175, 195
             self.assertEqual(manager.sample()[printer['id']]['nozzle_readings'], [
-                dict(tool=slot, temperature=value) for slot, value in enumerate(temperatures)
+                dict(tool=slot, temperature=value, target=0) for slot, value in enumerate(temperatures)
             ])
 
-    def test_nozzle_heat_state_uses_live_target_including_legacy_reports(self):
+    def test_live_nozzle_target_in_legacy_reports(self):
         link = bambu.Link(profile())
         link.connected = True
         now = time.monotonic()
-        for current,target,expected in [(180,220,'heating'),(219,220,'atTarget'),(222,220,'atTarget'),
-                                        (230,220,None),(190,0,None),(200,None,None)]:
-            link.state.accept(dict(print=dict(command='push_status', nozzle_temper=current, nozzle_target_temper=target)),now)
-            row, = link.snapshot()['nozzle_readings']
-            self.assertEqual(row.get('heatState'),expected)
-        link.connected = False
-        self.assertNotIn('heatState',bambu.nozzle_reading(0,200,220,False,{}))
+        for target in (220, 0):
+            link.state.accept(dict(print=dict(command='push_status', nozzle_temper=180, nozzle_target_temper=target)), now)
+            self.assertEqual(link.snapshot()['nozzle_readings'], [dict(tool=0, temperature=180, target=target)])
+        for current, target, fresh in [(200, 220, False), (200, 65535, True), (200, None, True)]:
+            self.assertNotIn('target', bambu.nozzle_reading(0, current, target, fresh, {}))
 
     def test_h2c_keeps_mounted_nozzle_readings_when_rack_has_no_temperatures(self):
         link = bambu.Link(dict(profile(), model='h2c'))

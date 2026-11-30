@@ -49,6 +49,15 @@ def paint(nodes, data, width, height, background):
                 val=value(ctx,n['when'])
                 if not (val==n['equals'] if 'equals' in n else bool(val)):
                     continue
+            if 'compare' in n:
+                rule = n['compare']
+                lhs, rhs = value(ctx, rule['left']), value(ctx, rule['right'])
+                if any(type(v) not in (int, float) or (isinstance(v, float) and not math.isfinite(v)) for v in (lhs, rhs)):
+                    continue
+                delta = lhs - rhs
+                matches = delta < rule['offset'] if rule['op'] == 'below' else abs(delta) <= rule['offset']
+                if not matches:
+                    continue
             if 'unless' in n:
                 excluded=value(ctx,n['unless'])
                 skip = excluded in n['oneOf'] if 'oneOf' in n else bool(excluded)

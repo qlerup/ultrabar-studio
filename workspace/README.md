@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.76 Windows
+# UltraBar Studio — 0.52.77 Windows
+
+## 0.52.77 update
+
+Widget packages can compare two live numeric readings in panel layouts. Printer telemetry supplies the measured and target temperatures for each nozzle. The Bambu widget defines its own temperature thresholds and colors.
 
 ## 0.52.76 update
 

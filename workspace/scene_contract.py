@@ -58,7 +58,7 @@ def validate_panel(items):
             if budget[0]<0 or not isinstance(node,dict) or not isinstance(node.get('op'),str) or node['op'] not in TYPES:
                 raise ValueError('Invalid panel element.')
             op = node['op']
-            allowed = {'op','box','when','equals','unless','oneOf','color','radius'}
+            allowed = {'op','box','when','equals','unless','oneOf','compare','color','radius'}
             allowed.update({'text':{'text','size','bold','align','lookup','fallback','suffix'},
                             'control':{'action','feedback'},'rect':set(),'swatch':{'size'},'bar':{'source','track','vertical'},'group':{'children'},
                             'grid':{'source','children','columns','rows','slots','key','gap'}}[op])
@@ -88,6 +88,14 @@ def validate_panel(items):
             for k in ('text','equals','fallback','suffix'):
                 if k in node and (not isinstance(node[k],str) or len(node[k])>180):
                     raise ValueError('Expected bounded panel text.')
+            if 'compare' in node:
+                rule = node['compare']
+                if (not isinstance(rule, dict) or set(rule) != {'left', 'right', 'op', 'offset'}
+                        or rule['op'] not in ('below', 'within')
+                        or any(not isinstance(rule[k], str) or not PATH.fullmatch(rule[k]) for k in ('left', 'right'))
+                        or type(rule['offset']) not in (int, float) or not -1000000 <= rule['offset'] <= 1000000
+                        or (rule['op'] == 'within' and rule['offset'] < 0)):
+                    raise ValueError('Invalid numeric panel comparison.')
             if 'oneOf' in node:
                 choices=node['oneOf']
                 if ('unless' not in node or not isinstance(choices,list) or not 1<=len(choices)<=32
