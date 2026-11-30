@@ -1855,6 +1855,23 @@
     const overwriteCoreHash=coreConflictHash;
     const box=$('deploy-progress'),label=$('deploy-progress-message'),close=$('deploy-progress-close'),spinner=$('deploy-progress-spinner');
     const requestId=crypto.randomUUID(),started=Date.now();let polling=false,finished=false;
+    box.dataset.request=requestId;
+    async function followWidgets(){
+      const active=()=>box.open && box.dataset.request===requestId && box.dataset.state==='pending';
+      if(!active())return;
+      try{
+        const status=await(await api('/api/editor/deploy-status')).json();
+        if(!active()||status.request_id!==requestId)return;
+        if(status.state==='done'||status.state==='disconnected'){
+          const ready=status.state==='done';
+          box.dataset.state=ready?'success':'error';
+          $('deploy-progress-title').textContent=ready?'Deployment complete':'Layout saved - Core disconnected';
+          label.textContent=status.message;message(status.message,!ready);spinner.hidden=true;
+          return;
+        }
+      }catch(error){if(active())label.textContent='Layout saved. Waiting for the widget status from Studio.';}
+      if(active())setTimeout(followWidgets,1000);
+    }
     box.dataset.state='running';box.setAttribute('aria-busy','true');$('deploy-progress-title').textContent='Deploying to Core';
     $('deploy-progress-help').textContent='Keep CoreBAR connected while Studio applies your changes.';
     $('deploy-progress-time').textContent='0 seconds elapsed';close.textContent='Deploying…';
@@ -1885,11 +1902,12 @@
       coreConflictHash=null;
       draft=data.draft;snapshot=data.snapshot;dirty=false;history=[];render();renderEditor();message(data.message);label.textContent=data.message;
       const complete=data.home_unchanged===true || (data.activated===true && data.widgets_ready===true);
-      box.dataset.state=complete?'success':'error';$('deploy-progress-title').textContent=complete?'Deployment complete':data.activated?'Layout saved - widgets pending':'Layout saved - home unavailable';close.textContent='Done';
+      box.dataset.state=complete?'success':data.activated?'pending':'error';$('deploy-progress-title').textContent=complete?'Deployment complete':data.activated?'Layout saved - widgets pending':'Layout saved - home unavailable';close.textContent='Done';
       $('deploy-progress-help').textContent='You can close this window and continue editing.';
+      if(box.dataset.state==='pending')setTimeout(followWidgets,1000);
       setTimeout(()=>{captureScreen();captureCubes();},1000);
     }catch(error){box.dataset.state='error';$('deploy-progress-title').textContent='Deployment interrupted';close.textContent='Close';$('deploy-progress-help').textContent='Review the message above before trying again.';label.textContent=error.message;message(error.message,true);}
-    finally{finished=true;clearInterval(timer);spinner.hidden=true;close.disabled=false;box.setAttribute('aria-busy','false');$('deploy-progress-time').textContent=Math.floor((Date.now()-started)/1000)+' seconds elapsed';if(box.open)close.focus();}
+    finally{finished=true;clearInterval(timer);spinner.hidden=box.dataset.state!=='pending';close.disabled=false;box.setAttribute('aria-busy','false');$('deploy-progress-time').textContent=Math.floor((Date.now()-started)/1000)+' seconds elapsed';if(box.open)close.focus();}
   });};
   $('draft-reset').onclick=()=>{if(!confirm('Replace the local draft with current Core settings? Download the draft first if you want to keep it.'))return;operation(async()=>{const data=await (await api('/api/editor/reset',{method:'POST',body:JSON.stringify({device_id:draft.device_id,revision:draft.revision})})).json();coreConflictHash=null;draft=data.draft;snapshot=data.snapshot;dirty=false;history=[];render();renderEditor();message('Draft reloaded from Core.');});};
   $('draft-restore').onclick=()=>{if(!confirm('Replace this draft with the saved pre-deploy settings? Core changes only when you deploy.'))return;operation(async()=>{const data=await (await api('/api/editor/restore-draft',{method:'POST',body:JSON.stringify({device_id:draft.device_id,revision:draft.revision})})).json();coreConflictHash=null;draft=data.draft;snapshot=data.snapshot;dirty=false;history=[];render();renderEditor();message('Pre-deploy settings loaded as a draft. Review, then deploy to restore Core.');});};

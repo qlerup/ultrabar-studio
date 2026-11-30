@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.74 Windows
+# UltraBar Studio — 0.52.75 Windows
+
+## 0.52.75 update
+
+Deploy follows widget readiness after saving the Core layout. The progress dialog updates automatically when the connected Core finishes restoring its widgets.
 
 ## 0.52.74 update
 

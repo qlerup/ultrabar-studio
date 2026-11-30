@@ -636,7 +636,14 @@ def register_editor(server):
         with progress_lock: progress.update(message=message)
     @app.get('/api/editor/deploy-status')
     def deploy_status():
-        with progress_lock:return jsonify(dict(progress))
+        with progress_lock:
+            if progress['state'] == 'widgets_pending':
+                device = (server.connection.get('snapshot') or {}).get('device_id')
+                if device != progress['device_id'] or server.connection.get('target') != progress['target']:
+                    progress.update(state='disconnected',message='Layout saved. Reconnect to the same Core to check its widgets.')
+                elif server.native_widgets.device_id == device and server.native_widgets.ready.is_set():
+                    progress.update(state='done',message='Settings saved and verified. Core widgets are ready.')
+            return jsonify(dict(progress))
     def tracked(fn):
         @wraps(fn)
         def wrapper():
@@ -647,7 +654,10 @@ def register_editor(server):
             try:
                 response=app.make_response(fn())
                 data=response.get_json() or {}
-                with progress_lock:progress.update(state='done' if response.status_code<400 else 'error',message=data.get('message') or data.get('error','Deployment finished.'))
+                with progress_lock:
+                    progress.update(state='done' if response.status_code<400 else 'error',message=data.get('message') or data.get('error','Deployment finished.'))
+                    if response.status_code<400 and data.get('activated') and data.get('widgets_ready') is False:
+                        progress.update(state='widgets_pending',device_id=data['snapshot']['device_id'],target=data['snapshot']['target'])
                 return response
             except Exception as exc:
                 with progress_lock:progress.update(state='error',message='Deployment stopped. Check the connection and the saved draft.')

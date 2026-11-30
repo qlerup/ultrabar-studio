@@ -223,6 +223,7 @@ class NativeWidgets:
         self.stop = threading.Event()
         self.ready = threading.Event()
         self.thread = None
+        self.device_id = None
         self.target = None
         self.specs = {}
         self.compact_profiles = {}
@@ -343,6 +344,7 @@ class NativeWidgets:
         session = None
         script = None
         pid = None
+        session_ready = threading.Event()
         applied_compact_profiles = None
         pending_alerts = []
         wake_sent = set()
@@ -402,8 +404,12 @@ class NativeWidgets:
                         source = (self.server.ROOT/'assets/native/widgets.js').read_text(encoding='utf-8')
                         applied_compact_profiles = self.compact_profiles
                         script = session.create_script(f'const studioCompactProfiles = {json.dumps(applied_compact_profiles)};\n'+source)
-                        def message(msg, data):
+                        session_ready = threading.Event()
+                        def message(msg, data, confirmed=session_ready):
+                            if confirmed is not session_ready or self.stop.is_set():
+                                return
                             if msg.get('type') == 'send' and msg['payload'].get('ready'):
+                                confirmed.set()
                                 self.status = 'Native widgets connected'
                                 self.last_error = None
                                 self.ready.set()
@@ -474,6 +480,12 @@ class NativeWidgets:
                     adb('-s', target, 'shell',
                         "cat > /data/local/tmp/ultrabar-studio-metrics.tmp && chmod 644 /data/local/tmp/ultrabar-studio-metrics.tmp && mv /data/local/tmp/ultrabar-studio-metrics.tmp /data/local/tmp/ultrabar-studio-metrics.json",
                         input_data=payload)
+                    # The runtime acknowledges readiness once per attachment. A transient
+                    # transport error clears the public flag, but not that acknowledgement.
+                    if session_ready.is_set() and not session.is_detached and not self.ready.is_set():
+                        self.status = 'Native widgets connected'
+                        self.last_error = None
+                        self.ready.set()
                     self.stop.wait(2)
                 except Exception as exc:
                     self.ready.clear()

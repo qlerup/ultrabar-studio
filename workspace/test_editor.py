@@ -192,6 +192,11 @@ class EditorTests(unittest.TestCase):
                 patch.object(server.native_widgets.ready, 'wait'):
             deployed = self.post('/api/editor/deploy')
         self.assertEqual(deployed.status_code, 200)
+        status_url = '/api/editor/deploy-status'
+        self.assertFalse(deployed.json['widgets_ready'])
+        self.assertEqual(self.client.get(status_url, headers=self.headers).json['state'], 'widgets_pending')
+        with patch.object(server.native_widgets, 'device_id', 'core1'), patch.object(server.native_widgets.ready, 'is_set', return_value=True):
+            self.assertEqual(self.client.get(status_url, headers=self.headers).json['state'], 'done')
         self.assertEqual(send.call_args.args[-1], editor.to_wire(rows))
         self.assertEqual(editor.saved_compact_profiles(server, deployed.json['snapshot']), sizes)
         server.native_widgets.configure.assert_called_once_with(rows, self.snapshot['target'], sizes)
