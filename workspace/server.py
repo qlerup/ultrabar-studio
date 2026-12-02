@@ -441,6 +441,38 @@ firmware_lock = threading.Lock()
 firmware_progress = {}
 
 
+@app.get('/api/modules/info')
+def module_info():
+    from bridge import BridgeRejected, PairingRequired, Stream
+    from module_firmware import live_property
+
+    serial = request.args.get('serial', '')
+    with device_lock:
+        current, target = connection['snapshot'], connection['target']
+        if not current or not target or request.args.get('device_id') != current['device_id']:
+            return jsonify(error='Select the module on the connected CoreBAR again.'), 409
+        device = next((d for d in current.get('hardware', {}).get('devices', [])
+                       if d['serial'] == serial), None)
+        if not device:
+            return jsonify(error='Module is no longer registered.'), 404
+        try:
+            if connected_serial(target) != current['device_id']:
+                return jsonify(error='The connected CoreBAR changed.'), 409
+            with Stream(target, adb, ROOT) as stream:
+                states = stream.query(30730, [], timeout=6)
+                online = any(s.get('serialNo') == serial and s.get('online') is True for s in states)
+                result = dict(online=online, firmware=None, product_id=None)
+                if online:
+                    for field, prop in [('firmware', 5), ('product_id', 0)]:
+                        try:
+                            result[field] = live_property(stream, serial, prop)
+                        except (BridgeRejected, TimeoutError):
+                            continue
+                return jsonify(result)
+        except (PairingRequired, OSError, EOFError, ValueError, DeviceError):
+            return jsonify(error='Could not read live module information from CoreBAR.'), 502
+
+
 @app.get('/api/modules/firmware/progress')
 def module_flash_progress():
     return jsonify(firmware_progress)
@@ -450,7 +482,7 @@ def module_flash_progress():
 def module_firmware(operation):
     from bridge import BridgeRejected, PairingRequired, Stream
     from hardware import registered_endpoints
-    from module_firmware import MAX_FILE, PACK_SIZE, inspect_image, transfer
+    from module_firmware import MAX_FILE, PACK_SIZE, check_live_product, inspect_image, transfer
     global firmware_progress
 
     if operation not in ('inspect', 'flash'):
@@ -486,6 +518,10 @@ def module_firmware(operation):
                 def progress(sent, total):
                     global firmware_progress
                     firmware_progress = dict(serial=serial, sent=sent, total=total)
+                try:
+                    check_live_product(stream, serial, image)
+                except (BridgeRejected, OSError, EOFError):
+                    return jsonify(error='Could not verify the live product ID. Flash blocked.'), 409
                 progress(0, info['size'])
                 transfer(stream, serial, module['interfaceType'], image[64:], progress)
         return jsonify(ok=True)

@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 from unittest.mock import Mock
-from module_firmware import inspect_image, transfer
+from module_firmware import check_live_product, inspect_image, transfer
 
 
 class FirmwareTests(unittest.TestCase):
@@ -9,10 +9,21 @@ class FirmwareTests(unittest.TestCase):
         meta = b'UBX-OTA-FILE' + bytes.fromhex('10000004') + b'V2'.ljust(16, b'\0') + (2).to_bytes(4, 'big')
         payload = b'test firmware'
         image = meta + hashlib.md5(meta + payload).digest() + bytes(12) + payload
-        self.assertEqual(inspect_image(image, 'SENSE_CUBE'), dict(version='V2', version_code=2, size=len(payload)))
+        self.assertEqual(inspect_image(image, 'SENSE_CUBE'), dict(product='SenseCube', product_id=0x10000004, version='V2', version_code=2, size=len(payload)))
         for data, target in [(image, 'KNOB_KEY'), (image[:-1], 'SENSE_CUBE'), (b'', 'SENSE_CUBE')]:
             with self.assertRaises(ValueError):
                 inspect_image(data, target)
+
+    def test_live_product_and_target_must_match(self):
+        image = bytes(12) + bytes.fromhex('10000004')
+        stream = Mock()
+        ack = dict(serialNo='A1', deviceId=0, propertyId=0, result=0x10000004)
+        stream.query.return_value = ack
+        check_live_product(stream, 'A1', image)
+        for override in [dict(result=0x10000002), dict(result=None), dict(serialNo='A2'), dict(propertyId=5)]:
+            stream.query.return_value = dict(ack, **override)
+            with self.assertRaises(ValueError):
+                check_live_product(stream, 'A1', image)
 
     def test_acknowledged_packets(self):
         for gateway, size in [('can', 200), ('mesh', 32)]:

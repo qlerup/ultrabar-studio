@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.78 Windows
+# UltraBar Studio — 0.52.79 Windows
+
+## 0.52.79 update
+
+Right-click a module and choose **Info** to read its installed firmware and product ID. Flash firmware from this dialog. Studio verifies the product ID directly with the selected module before starting OTA.
 
 ## 0.52.78 update
 

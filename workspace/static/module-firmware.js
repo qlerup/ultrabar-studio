@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
   const menu = $('module-menu'), dialog = $('module-flash-dialog');
   const picker = $('module-flash-file'), start = $('module-flash-start');
   const status = $('module-flash-status'), bar = $('module-flash-progress');
@@ -10,23 +10,41 @@
     if (!device || !['can', 'mesh'].includes(device.interface)) return;
     event.preventDefault();
     showHardwareSelection(device);
-    selection = {serial: device.serial, device_id: snapshot.device_id, name: device.name};
+    selection = {serial: device.serial, device_id: snapshot.device_id, name: device.name, interface: device.interface};
     menu.showPopover();
     const bounds = card.getBoundingClientRect();
     menu.style.left = Math.max(0, Math.min(event.clientX || bounds.left, innerWidth - menu.offsetWidth)) + 'px';
     menu.style.top = Math.max(0, Math.min(event.clientY || bounds.bottom, innerHeight - menu.offsetHeight)) + 'px';
-    $('module-flash-open').disabled = device.online !== true;
     $('module-flash-open').focus();
   });
-  $('module-flash-open').onclick = () => {
+  $('module-flash-open').onclick = async () => {
     menu.hidePopover();
-    revision++;
+    const id = ++revision;
     $('module-flash-target').textContent = selection.name + ' · ' + selection.serial;
     picker.value = '';
-    status.textContent = 'Select the OTA .bin for this module.';
+    picker.disabled = true;
+    $('module-installed-version').textContent = 'Reading?';
+    $('module-product-id').textContent = 'Reading?';
+    $('module-info-connection').textContent = selection.interface.toUpperCase();
+    status.textContent = '';
     start.disabled = true;
     bar.hidden = true;
     dialog.showModal();
+    try {
+      const query = new URLSearchParams({serial:selection.serial, device_id:selection.device_id});
+      const info = await (await api('/api/modules/info?' + query)).json();
+      if (id !== revision || !dialog.open) return;
+      $('module-installed-version').textContent = info.firmware || 'Unavailable';
+      $('module-product-id').textContent = Number.isInteger(info.product_id)
+        ? '0x' + info.product_id.toString(16).toUpperCase().padStart(8, '0') : 'Unavailable';
+      $('module-info-connection').textContent += info.online ? ' ? Online' : ' ? Offline';
+      picker.disabled = !info.online;
+      status.textContent = info.online ? 'Select the OTA .bin for this module.' : 'Connect the module to flash firmware.';
+    } catch (error) {
+      if (id !== revision || !dialog.open) return;
+      $('module-installed-version').textContent = $('module-product-id').textContent = 'Unavailable';
+      status.textContent = error.message;
+    }
   };
   function form() {
     const data = new FormData();
@@ -42,7 +60,7 @@
     try {
       const info = await (await api('/api/modules/firmware/inspect', {method:'POST', body:form()})).json();
       if (id !== revision) return;
-      status.textContent = 'Version ' + info.version + ' (' + info.version_code + ') · ' + info.size
+      status.textContent = info.product + ' firmware file ? Version ' + info.version + ' (' + info.version_code + ') · ' + info.size
         + ' bytes. Keep CoreBAR and the module powered until the transfer finishes.';
       start.disabled = false;
     } catch (error) { if (id === revision) status.textContent = error.message; }

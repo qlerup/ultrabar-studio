@@ -14,8 +14,23 @@ def inspect_image(image, module_type):
         raise ValueError('The firmware product ID does not match the selected module.')
     if hashlib.md5(image[:36] + image[64:]).digest() != image[36:52]:
         raise ValueError('The firmware header checksum is invalid.')
-    return dict(version=image[16:32].split(b'\0', 1)[0].decode('utf-8', 'replace'),
+    return dict(product=product[1], product_id=int.from_bytes(image[12:16], 'big'),
+                version=image[16:32].split(b'\0', 1)[0].decode('utf-8', 'replace'),
                 version_code=int.from_bytes(image[32:36], 'big'), size=len(image)-64)
+
+
+def live_property(stream, serial, property_id):
+    reply = stream.query(30200, dict(serialNo=serial, deviceId=0, propertyId=property_id), timeout=6)
+    if (not isinstance(reply, dict) or reply.get('serialNo') != serial
+            or reply.get('deviceId') != 0 or reply.get('propertyId') != property_id):
+        raise ValueError('CoreBAR returned a property for a different module or property.')
+    return reply.get('result')
+
+
+def check_live_product(stream, serial, image):
+    actual = live_property(stream, serial, 0)
+    if type(actual) is not int or actual != int.from_bytes(image[12:16], 'big'):
+        raise ValueError('The connected module product ID does not match the firmware. Flash blocked.')
 
 
 def transfer(stream, serial, gateway, payload, progress):

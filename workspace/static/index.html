@@ -204,11 +204,15 @@
     <div class="deploy-footer"><span id="deploy-progress-time" class="muted">0 seconds elapsed</span><button id="deploy-progress-close" disabled>Deploying…</button></div>
   </dialog>
   <div id="module-menu" popover="auto">
-    <button id="module-flash-open" type="button">Flash firmware</button>
+    <button id="module-flash-open" type="button">Info</button>
   </div>
   <dialog id="module-flash-dialog" aria-labelledby="module-flash-title">
-    <h2 id="module-flash-title">Flash firmware</h2>
+    <h2 id="module-flash-title">Module info</h2>
     <p id="module-flash-target"></p>
+    <dl id="module-info-fields"><dt>Installed firmware</dt><dd id="module-installed-version"></dd>
+      <dt>Product ID</dt><dd id="module-product-id"></dd>
+      <dt>Connection</dt><dd id="module-info-connection"></dd></dl>
+    <h3>Flash firmware</h3>
     <input id="module-flash-file" type="file" accept=".bin" aria-label="OTA firmware file">
     <p id="module-flash-status" role="status"></p>
     <progress id="module-flash-progress" hidden></progress>

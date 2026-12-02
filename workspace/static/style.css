@@ -13,3 +13,6 @@
 .guide-troubleshooting + .guide-recovery { margin-top: 10px; }
 
 #module-menu { position: fixed; inset: auto; margin: 0; padding: 4px; }
+
+#module-info-fields { display: grid; grid-template-columns: auto 1fr; gap: .45rem 1.5rem; }
+#module-info-fields dd { margin: 0; }
