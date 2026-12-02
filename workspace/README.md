@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.77 Windows
+# UltraBar Studio — 0.52.78 Windows
+
+## 0.52.78 update
+
+Right-click an online module in Your UltraBar X and choose **Flash firmware**. Select a matching UBX OTA .bin, review its version, then confirm the transfer. Studio uses CoreBridge to address the selected serial number and tracks acknowledged bytes.
 
 ## 0.52.77 update
 

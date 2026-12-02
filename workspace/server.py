@@ -437,6 +437,69 @@ def add_modules():
     return jsonify(hardware=result)
 
 
+firmware_lock = threading.Lock()
+firmware_progress = {}
+
+
+@app.get('/api/modules/firmware/progress')
+def module_flash_progress():
+    return jsonify(firmware_progress)
+
+
+@app.post('/api/modules/firmware/<operation>')
+def module_firmware(operation):
+    from bridge import BridgeRejected, PairingRequired, Stream
+    from hardware import registered_endpoints
+    from module_firmware import MAX_FILE, PACK_SIZE, inspect_image, transfer
+    global firmware_progress
+
+    if operation not in ('inspect', 'flash'):
+        return jsonify(error='Unknown operation.'), 404
+    if not request.content_length or request.content_length > MAX_FILE + 16384:
+        return jsonify(error='Choose a module OTA file up to 1 MiB.'), 413
+    upload = request.files.get('firmware')
+    serial = request.form.get('serial', '')
+    if upload is None or not MODULE_SERIAL.fullmatch(serial.upper()):
+        return jsonify(error='Select a module and firmware file.'), 400
+    image = upload.read(MAX_FILE + 1)
+    if not firmware_lock.acquire(blocking=False):
+        return jsonify(error='Another firmware operation is active.'), 409
+    try:
+        with device_lock:
+            target, current = connection['target'], connection['snapshot']
+            if (not target or not current or request.form.get('device_id') != current['device_id']
+                    or connected_serial(target) != current['device_id']):
+                return jsonify(error='The connected CoreBAR changed. Select the module again.'), 409
+            data = parse_profiles(adb('-s', target, 'exec-out', 'cat', PREFERENCES, binary=True))
+            matches = [item for item in registered_endpoints(data.get('configuration') or {})
+                       if item.get('serialNumber') == serial]
+            if len(matches) != 1 or matches[0].get('interfaceType') not in PACK_SIZE:
+                return jsonify(error='The selected module is unavailable.'), 409
+            module = matches[0]
+            info = inspect_image(image, module.get('productId'))
+            if operation == 'inspect':
+                return jsonify(info)
+            with Stream(target, adb, ROOT) as stream:
+                states = stream.query(30730, [], timeout=6)
+                if not any(item.get('serialNo') == serial and item.get('online') is True for item in states):
+                    return jsonify(error='The selected module is offline.'), 409
+                def progress(sent, total):
+                    global firmware_progress
+                    firmware_progress = dict(serial=serial, sent=sent, total=total)
+                progress(0, info['size'])
+                transfer(stream, serial, module['interfaceType'], image[64:], progress)
+        return jsonify(ok=True)
+    except PairingRequired:
+        return jsonify(error='Approve Studio on CoreBAR before updating firmware.'), 409
+    except (ValueError, BridgeRejected) as exc:
+        return jsonify(error=str(exc)), 400
+    except (OSError, EOFError, DeviceError):
+        return jsonify(error='CoreBAR connection interrupted. Check module status before retrying.'), 502
+    finally:
+        firmware_progress = {}
+        firmware_lock.release()
+
+
 @app.get('/api/cube-previews')
 def saved_cube_previews():
     from previews import cube_previews
