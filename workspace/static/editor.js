@@ -554,8 +554,8 @@
     if(backgroundIndex===notificationsIndex){
       const soundField=el('label','property-field','Test sound');
       const sound=el('select');
-      option(sound,'complete','Print complete');
-      option(sound,'error','Print error');
+      option(sound,'complete','Success');
+      option(sound,'error','Error');
       option(sound,'silent','Silent');
       sound.value=notificationTestSound;
       const volumeField=el('label','property-field','Test volume');

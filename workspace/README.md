@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.79 Windows
+# UltraBar Studio — 0.52.80 Windows
+
+## 0.52.80 update
+
+The Core Notifications test sound menu now uses Success, Error and Silent.
 
 ## 0.52.79 update
 
