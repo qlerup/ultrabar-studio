@@ -41,6 +41,24 @@ presentations where the package supports them.
 
 Developers can submit their own supported apps, widgets and presets so other users can install them through the Store. Keep the source in your own repository, publish a release and submit a Store PR. New packages require maintainer acceptance; eligible updates to registered packages can auto-merge after checks. [Read the submission guide](https://github.com/qlerup/ultrabar-store/blob/main/SUBMIT-A-PACKAGE.md). Use **Install from folder** in Studio to test locally before submitting.
 
+### Available in the Store
+
+<!-- store-catalog:start -->
+
+<table>
+<tr><th>Name</th><th>Type</th><th>Version</th><th>Description</th></tr>
+<tr><td>Bambu</td><td>Widget</td><td>2.8.16</td><td>Monitor Bambu prints on CoreBAR with live readings, completion and error notifications, and optional screen wake.</td></tr>
+<tr><td>Flip Clock HD</td><td>App</td><td>1.1.2</td><td>A fullscreen photographic flip-clock screensaver that runs on Core even when Studio is closed. Deploy once and choose the theme, date, seconds and idle delay in Studio.</td></tr>
+<tr><td>Home Assistent Sync</td><td>Widget</td><td>1.1.4</td><td>See and control selected Home Assistant entities with capability-aware light and cover controls.</td></tr>
+<tr><td>PC Standby</td><td>App</td><td>1.1.9</td><td>Follow Studio standby and restore Wi-Fi and wireless ADB on the paired Core after a connection loss.</td></tr>
+<tr><td>Studio Clock &amp; Date</td><td>Widget</td><td>1.4.1</td><td>A split-flap clock with hinged hour and minute plates, optional seconds and a local date. Available in Large and Small.</td></tr>
+<tr><td>Studio Drive Usage</td><td>Widget</td><td>1.3.2</td><td>Compact card shows one drive and its usage. Choose Large or Small and arrange the card in the CoreBAR preview.</td></tr>
+<tr><td>Studio System Monitor</td><td>Widget</td><td>1.3.2</td><td>Compact card shows CPU, RAM or GPU usage. Choose Large or Small and arrange the card in the CoreBAR preview.</td></tr>
+<tr><td>Vivo Screen Sync</td><td>App</td><td>1.1.0</td><td>Keep VivoCube screens in sync with Core. Read and edit settings through Studio settings API 1. Requires root ADB and existing approved Studio bridge authorization.</td></tr>
+</table>
+
+<!-- store-catalog:end -->
+
 ## Windows security warning
 
 Studio's Windows installer and executable are currently not code-signed. Windows may show an **unrecognized app**, **unknown publisher** or **Windows protected your PC** warning because the file or publisher does not have an established reputation. That reputation warning alone does not mean malware has been detected; it is also not a guarantee that software is safe or free of defects. See [Microsoft's SmartScreen explanation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).

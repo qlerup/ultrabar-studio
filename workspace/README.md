@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.81 Windows
+# UltraBar Studio — 0.52.82 Windows
+
+## 0.52.82 update
+
+The Studio GitHub README now lists published Store apps and widgets with their versions and descriptions.
 
 ## 0.52.81 update
 
