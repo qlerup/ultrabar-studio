@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.82 Windows
+# UltraBar Studio — 0.52.83 Windows
+
+## 0.52.83 update
+
+Widget packages can offer a choice of sounds for each alert, including silent banners.
 
 ## 0.52.82 update
 

@@ -36,6 +36,10 @@ def requires_card_text_alignment(widgets):
                if size in ('large', 'small') and isinstance(layout, list) for node in layout)
 
 
+def requires_sound_settings(widgets):
+    return any('soundSettings' in w.get('studio', {}) for w in widgets)
+
+
 def requires_settings_tabs(widgets):
     return any('tabs' in w.get('studio', {}).get('settings', {}) for w in widgets)
 
@@ -57,7 +61,7 @@ def requires_notification_runtime(widgets):
 
 
 def validate(descriptor, kind):
-    if not isinstance(descriptor, dict) or set(descriptor)-{'api', 'settings', 'help', 'connection', 'sources', 'presentation', 'layout','sounds','notifications'} or type(descriptor.get('api')) is not int or descriptor['api'] not in (1, 2):
+    if not isinstance(descriptor, dict) or set(descriptor)-{'api', 'settings', 'help', 'connection', 'sources', 'presentation', 'layout','sounds','notifications','soundSettings'} or type(descriptor.get('api')) is not int or descriptor['api'] not in (1, 2):
         raise ValueError('studio: use declarative panel API 1; code and custom transports are unsupported.')
     if not {'settings', 'connection'} & set(descriptor) and not (descriptor['api']==2 and 'layout' in descriptor):
         raise ValueError('studio: declare settings or a connection panel.')
@@ -115,6 +119,18 @@ def validate(descriptor, kind):
                 raise ValueError('studio: expandedSlots must stay between 2 and 5.')
             if key == 'drive' and field['default'] != 'all' and not re.fullmatch(r'[A-Z]:\\', field['default']):
                 raise ValueError('studio: drive default must be all or a Windows drive root.')
+    if 'soundSettings' in descriptor:
+        bindings = descriptor['soundSettings']
+        sounds = descriptor.get('sounds', {})
+        if descriptor['api'] != 2 or not isinstance(bindings, dict) or not bindings or not set(bindings) <= sounds.keys() or 'silent' in sounds:
+            raise ValueError('soundSettings must bind declared event sounds; silent is reserved.')
+        fields = {f['key']: f for f in descriptor.get('settings', {}).get('fields', [])}
+        for key in bindings.values():
+            field = fields.get(key) if isinstance(key, str) else None
+            if not field or field['type'] != 'choice' or key in SETTINGS.get(kind, {}):
+                raise ValueError('A sound selector must reference a package-owned choice field.')
+            if any(option['value'] != 'silent' and option['value'] not in sounds for option in field['options']):
+                raise ValueError('Sound choices must name a package sound or silent.')
     if 'sources' in descriptor:
         if kind != 'disk' or descriptor['sources'] != {'drive': 'pc.drives'} or not any(f['key'] == 'drive' for f in descriptor.get('settings', {}).get('fields', [])):
             raise ValueError('studio: unsupported setting source.')

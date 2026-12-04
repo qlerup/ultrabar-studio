@@ -1,6 +1,6 @@
 """One reviewed APK may supply declarative templates for trusted native renderers."""
 import json,zipfile
-from studio_contract import requires_settings_tabs, requires_notification_runtime, requires_press_feedback, requires_card_text_alignment
+from studio_contract import requires_sound_settings, requires_settings_tabs, requires_notification_runtime, requires_press_feedback, requires_card_text_alignment
 
 def validate(manifest,parse):
     if 'bundledWidgets' not in manifest:return []
@@ -11,6 +11,8 @@ def validate(manifest,parse):
     templates=parse(json.dumps(descriptor).encode())
     if requires_card_text_alignment(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,61):
         raise ValueError('Card text alignment requires Studio 0.52.61+.')
+    if requires_sound_settings(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,83):
+        raise ValueError('Configurable event sounds require Studio 0.52.83+.')
     if requires_settings_tabs(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,81):
         raise ValueError('Settings tabs require Studio 0.52.81+.')
     if requires_press_feedback(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,60):

@@ -241,6 +241,8 @@ def widget_package(raw):
 def require_widget_version(widgets,manifest):
     if studio_contract.requires_card_text_alignment(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,61):
         raise StoreError('Card text alignment requires Studio 0.52.61+.')
+    if studio_contract.requires_sound_settings(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,83):
+        raise StoreError('Configurable event sounds require Studio 0.52.83+.')
     if studio_contract.requires_settings_tabs(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,81):
         raise StoreError('Settings tabs require Studio 0.52.81+.')
     if studio_contract.requires_press_feedback(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,60):

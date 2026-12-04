@@ -116,7 +116,12 @@ def widget_alert(specs, panels, printer_id, kind, printer):
                 message = template['message'].replace('{source}', ' '.join(source.split()))
                 notification = dict(template, message=message[:200].strip() or template['title'])
         if sequence is None:
-            sequence = panel.get('sounds', {}).get(kind)
+            sound = kind
+            key = panel.get('soundSettings', {}).get(kind)
+            if key:
+                field = next(field for field in panel['settings']['fields'] if field['key'] == key)
+                sound = spec.get('packageSettings', {}).get(key, field['default'])
+            sequence = [] if key and sound == 'silent' else panel.get('sounds', {}).get(sound)
         if notification is not None and sequence is not None:
             break
     return notification, alert_pcm(kind, sequence)
@@ -447,7 +452,7 @@ class NativeWidgets:
                                     status = call_runtime('post_core_notification', notification)
                                     if status == 'screen_off' and options[key] and not self.stop.wait(.25):
                                         call_runtime('post_core_notification', notification)
-                                if not self.stop.is_set():
+                                if pcm and not self.stop.is_set():
                                     call_runtime('play_print_alert', pcm)
                     widgets = widget_presentation.apply(specs, presentations, {'bambu-lan': printers})
                     self.server.ha_bridge.attach(widgets)

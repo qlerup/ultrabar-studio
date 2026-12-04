@@ -43,6 +43,26 @@ class StudioContractTests(unittest.TestCase):
         panel['sounds']['success']=[[800,300],[900,300]]
         with self.assertRaises(ValueError):validate(panel,'scene')
 
+    def test_package_sound_choices_and_silent_banner(self):
+        from native_widgets import alert_pcm, widget_alert
+        choices = [dict(value=v,label=v) for v in ('success','error','silent')]
+        panel = dict(api=2, settings=dict(api=1,fields=[dict(key='tone',type='choice',label='Sound',default='success',options=choices)]),
+                     sounds=dict(success=[[800,60]], error=[[400,60]]), soundSettings=dict(success='tone'),
+                     notifications=dict(success=dict(title='Done',message='Finished',kind='success')))
+        validate(panel,'bambu')
+        spec = dict(kind='bambu',printerId='p',printAlerts=True,packageId='package',widgetKey='card')
+        def send():
+            return widget_alert({'card':spec},{('package','card'):panel},'p','success',{})
+        self.assertEqual(send()[1],alert_pcm('success',[[800,60]]))
+        spec['packageSettings'] = {'tone':'error'}
+        self.assertEqual(send()[1],alert_pcm('success',[[400,60]]))
+        spec['packageSettings']['tone']='silent'
+        notification, pcm = send()
+        self.assertEqual(notification['title'],'Done')
+        self.assertFalse(pcm)
+        choices.append(dict(value='unknown',label='Unknown'))
+        with self.assertRaises(ValueError):validate(panel,'bambu')
+
     def test_package_alert_content_and_version_floor(self):
         from native_widgets import alert_pcm, widget_alert
 
