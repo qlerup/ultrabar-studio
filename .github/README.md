@@ -47,7 +47,7 @@ Developers can submit their own supported apps, widgets and presets so other use
 
 <table>
 <tr><th>Name</th><th>Type</th><th>Version</th><th>Description</th></tr>
-<tr><td>Bambu</td><td>Widget</td><td>2.8.16</td><td>Monitor Bambu prints on CoreBAR with live readings, completion and error notifications, and optional screen wake.</td></tr>
+<tr><td>Bambu</td><td>Widget</td><td>2.8.17</td><td>Monitor Bambu prints on CoreBAR with live readings, completion and error notifications, and optional screen wake.</td></tr>
 <tr><td>Flip Clock HD</td><td>App</td><td>1.1.2</td><td>A fullscreen photographic flip-clock screensaver that runs on Core even when Studio is closed. Deploy once and choose the theme, date, seconds and idle delay in Studio.</td></tr>
 <tr><td>Home Assistent Sync</td><td>Widget</td><td>1.1.4</td><td>See and control selected Home Assistant entities with capability-aware light and cover controls.</td></tr>
 <tr><td>PC Standby</td><td>App</td><td>1.1.9</td><td>Follow Studio standby and restore Wi-Fi and wireless ADB on the paired Core after a connection loss.</td></tr>
