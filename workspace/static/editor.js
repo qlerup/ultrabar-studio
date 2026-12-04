@@ -534,7 +534,12 @@
     if(!binding){panel.append(el('p','muted','Install this widget package to load its settings.'));return;}
     const descriptor=binding.descriptor;
     const update=(key,value)=>change(()=>{spec[key]=value;if(descriptor.sources?.[key]==='pc.drives')delete spec.drives;});
-    if(descriptor.connection)packageUI.picker(panel,binding,spec,update);
+    const picker=target=>packageUI.picker(target,binding,spec,update);
+    if(descriptor.connection && !descriptor.connection.tab)picker(panel);
+    const fieldOptions={sources:descriptor.sources,metrics:pcMetrics,prefix:'widget-setting',
+      owner:JSON.stringify([binding.packageId,binding.widgetKey]),beforeTab:(target,id)=>{
+        if(descriptor.connection?.tab===id)picker(target);
+      }};
     if(descriptor.settings){
       if(descriptor.api===2){
         const colors=['background','textColor','accent'];
@@ -545,8 +550,8 @@
           if(key==='background')change(()=>widget.bgColor=value);
           else if(shared(key))update(key,value);
           else change(()=>{spec.packageSettings={...spec.packageSettings,[key]:value};});
-        },{sources:descriptor.sources,metrics:pcMetrics,prefix:'widget-setting'});
-      }else window.studioPackageUI.fields(panel,descriptor.settings,spec,update,{sources:descriptor.sources,metrics:pcMetrics,prefix:'widget-setting'});
+        },fieldOptions);
+      }else window.studioPackageUI.fields(panel,descriptor.settings,spec,update,fieldOptions);
     }
     if(descriptor.help)panel.append(el('p','muted',descriptor.help));
   }
@@ -624,7 +629,7 @@
     section.append(el('p','muted',draft.app_settings?.[packageId]?'Saved in this draft. Settings apply to this app across all profiles after Deploy.':'Defaults are shown. Read from Core to load the app’s current settings before editing.'));
     window.studioPackageUI.fields(section,definition.schema,values,(key,value)=>{
       change(()=>{draft.app_settings??={};draft.app_settings[packageId]={...values,[key]:value};});
-    },{prefix:'app-setting'});
+    },{prefix:'app-setting',owner:packageId});
     const read=button('Read settings from Core',()=>operation(async()=>{
       const device=draft.device_id;
       const data=await(await api('/api/editor/app-settings/read',{method:'POST',body:JSON.stringify({device_id:device,package:packageId})})).json();
@@ -1214,7 +1219,10 @@
     if(spec){
       if(!packagePanel)panel.append(field('Text color',spec.textColor||'#eef6f2',v=>change(()=>spec.textColor=v),'color'),field('Accent color',spec.accent,v=>change(()=>spec.accent=v),'color'));
       if(spec.packageId)panel.append(el('p','muted','Store package: '+spec.packageId+' / '+spec.packageVersion));
-      if(spec.kind==='homeassistant')haSettings(panel,spec);
+      if(spec.kind==='homeassistant'){
+        haSettings(panel,spec);
+        if(studioBinding(spec)?.descriptor.settings?.tabs)renderPackageSettings(panel,spec,w);
+      }
       else renderPackageSettings(panel,spec,w);
       if(spec.kind==='bambu'||studioBinding(spec)?.descriptor.layout?.expanded){
         const unfold=button('Preview unfolded widget',()=>showBambuUnfolded(w));

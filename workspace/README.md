@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.80 Windows
+# UltraBar Studio — 0.52.81 Windows
+
+## 0.52.81 update
+
+Apps and widgets can now organize their Studio settings into named tabs. Packages choose the tab and field order.
 
 ## 0.52.80 update
 

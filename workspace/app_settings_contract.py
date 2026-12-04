@@ -9,7 +9,7 @@ KEY=re.compile(r'[a-zA-Z][a-zA-Z0-9_]{0,63}')
 
 def validate_schema(schema):
     def fail(message):raise ValueError('settings: '+message+' Fix: follow docs/APP-SETTINGS.md (settings API 1).')
-    if not isinstance(schema,dict) or set(schema)!={'api','fields'} or type(schema['api']) is not int or schema['api']!=1:fail('Use integer api 1 and a fields array; custom code/transport is unsupported.')
+    if not isinstance(schema,dict) or not {'api','fields'} <= set(schema) <= {'api','fields','tabs'} or type(schema['api']) is not int or schema['api']!=1:fail('Use integer api 1 and a fields array; custom code/transport is unsupported.')
     if not isinstance(schema['fields'],list) or not 1<=len(schema['fields'])<=32:fail('Declare 1-32 fields.')
     seen=set()
     for field in schema['fields']:
@@ -40,6 +40,28 @@ def validate_schema(schema):
         if 'default' not in field:fail(key+': missing default.')
         try:validate_value(field,field['default'])
         except ValueError as exc:fail(str(exc))
+    if 'tabs' in schema:
+        tabs = schema['tabs']
+        if not isinstance(tabs, list) or not 1 <= len(tabs) <= len(seen):
+            fail('Declare one or more nonempty settings tabs.')
+        assigned, ids = set(), set()
+        for tab in tabs:
+            if not isinstance(tab, dict) or set(tab) != {'id', 'label', 'fields'}:
+                fail('Each tab needs id, label and fields.')
+            name = tab['id']
+            if not isinstance(name, str) or not KEY.fullmatch(name) or name in ids:
+                fail('Tab ids must be unique identifiers.')
+            ids.add(name)
+            if not isinstance(tab['label'], str) or not tab['label'].strip() or len(tab['label']) > 100:
+                fail('Invalid tab label.')
+            if not isinstance(tab['fields'], list) or not tab['fields']:
+                fail('Each tab must contain settings.')
+            for key in tab['fields']:
+                if not isinstance(key, str) or key not in seen or key in assigned:
+                    fail('Tabs must reference existing settings exactly once.')
+                assigned.add(key)
+        if assigned != seen:
+            fail('Assign every setting to a tab.')
     if len(json.dumps(schema,allow_nan=False).encode())>32768:fail('Schema exceeds 32 KiB.')
     return copy.deepcopy(schema)
 

@@ -43,3 +43,5 @@ The standalone Bambu panel has its own app storage. A future migration of
 existing Bambu cards must preserve their per-printer bindings, saved layouts and
 explicit certificate trust, including deployments where the PC can reach a
 printer but Core cannot. Installing the panel does not perform that migration.
+
+Studio 0.52.81 also supports optional package-defined settings tabs for apps and native widgets. See the Store specification for the descriptor and connection picker placement.

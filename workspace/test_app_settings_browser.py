@@ -65,16 +65,25 @@ class AppSettingsBrowserTests(unittest.TestCase):
             page.locator('#draft-save').click()
             expect(page.locator('#draft-status')).to_contain_text('Draft saved')
             panel['settings']['fields'].append(dict(key='chimes',label='Enable chimes',type='boolean',default=True))
+            panel['settings']['tabs'] = [
+                dict(id='sound',label='Sound',fields=['chimes']),
+                dict(id='look',label='Appearance',fields=['faceColor']),
+            ]
             for layers in panel['layout'].values():layers[0]['color']='#f09923'
             record['version']='1.1.0'
             install()
             page.evaluate("window.dispatchEvent(new Event('studio-store-changed'))")
             expect(page.get_by_label('Enable chimes')).to_be_checked()
             page.wait_for_function("()=>("+pixel+")()==='240,153,35'")
+            expect(color).to_have_count(0)
+            page.get_by_role('tab',name='Sound').press('ArrowRight')
+            expect(page.get_by_role('tab',name='Appearance')).to_have_attribute('aria-selected','true')
             expanded_pixel('240,153,35')
             expect(color).to_have_value('#654321')
             expect(page.locator('#background-apps button:not([data-builtin])')).to_have_count(0)
+            page.get_by_role('tab',name='Sound').click()
             page.get_by_label('Enable chimes').uncheck()
+            expect(page.get_by_role('tab',name='Sound')).to_have_attribute('aria-selected','true')
             page.locator('#draft-save').click()
             expect(page.locator('#draft-status')).to_contain_text('Draft saved')
             saved=page.request.get('http://'+host+'/api/editor',headers={'X-Studio-Token':server.SESSION_TOKEN}).json()['draft']

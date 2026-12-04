@@ -6,6 +6,16 @@ def schema():
     return dict(api=1,fields=[dict(key='enabled',label='Enabled',type='boolean',default=True),dict(key='delay',label='Delay',type='integer',default=1000,min=0,max=3000,step=250),dict(key='volume',label='Volume',type='number',default=.5,min=0,max=1,step=.1),dict(key='title',label='Title',type='string',default='My app',maxLength=100),dict(key='website',label='Website',type='url',default='https://example.com',maxLength=2048),dict(key='mode',label='Mode',type='choice',default='normal',options=[dict(value='normal',label='Normal'),dict(value='quiet',label='Quiet')])])
 
 class SettingsContractTests(unittest.TestCase):
+    def test_tabs_reference_each_field_once(self):
+        descriptor = schema()
+        keys = [field['key'] for field in descriptor['fields']]
+        descriptor['tabs'] = [dict(id='options', label='Options', fields=keys)]
+        self.assertEqual(validate_schema(descriptor), descriptor)
+        for invalid in [keys[:-1], keys + keys[:1], ['typo'] + keys[1:]]:
+            descriptor['tabs'][0]['fields'] = invalid
+            with self.assertRaises(ValueError):
+                validate_schema(descriptor)
+
     def test_all_types_defaults_and_exact_values(self):
         value=schema();self.assertEqual(validate_schema(value),value)
         result=validate_values(value,{})

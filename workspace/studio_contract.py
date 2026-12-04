@@ -36,6 +36,10 @@ def requires_card_text_alignment(widgets):
                if size in ('large', 'small') and isinstance(layout, list) for node in layout)
 
 
+def requires_settings_tabs(widgets):
+    return any('tabs' in w.get('studio', {}).get('settings', {}) for w in widgets)
+
+
 def requires_press_feedback(widgets):
     def uses_pulse(nodes):
         return any(node.get('feedback') == 'pulse' or uses_pulse(node.get('children', [])) for node in nodes)
@@ -117,8 +121,10 @@ def validate(descriptor, kind):
     if 'connection' in descriptor:
         connection = descriptor['connection']
         keys = {'provider', 'key', 'label', 'title', 'manageLabel', 'itemLabel', 'setupHelp', 'fields'}
-        if not isinstance(connection, dict) or set(connection) != keys:
+        if not isinstance(connection, dict) or (set(connection) - {'tab'}) != keys:
             raise ValueError('studio: invalid connection panel properties.')
+        if 'tab' in connection and connection['tab'] not in [t['id'] for t in descriptor.get('settings', {}).get('tabs', [])]:
+            raise ValueError('studio: connection.tab must reference a declared settings tab.')
         if not isinstance(connection['provider'], str) or connection['provider'] not in CONNECTION_FIELDS or kind != 'bambu' or connection['provider'] != 'bambu-lan' or connection['key'] != 'printerId':
             raise ValueError('studio: connection provider is not supported by this widget renderer.')
         for key in ('label', 'title', 'manageLabel', 'itemLabel', 'setupHelp'):

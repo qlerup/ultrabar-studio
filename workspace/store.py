@@ -125,6 +125,8 @@ def validate_entry(entry):
         if p.get('type')!='corebar-app':raise StoreError('App settings require a corebar-app package.')
         try:app_settings_contract.validate_schema(p['settings'])
         except ValueError as exc:raise StoreError(str(exc)) from exc
+        if 'tabs' in p['settings'] and valid_version(p.get('compatibility',{}).get('minStudioVersion')) < (0,52,81):
+            raise StoreError('Settings tabs require Studio 0.52.81+.')
         if valid_version(p.get('compatibility',{}).get('minStudioVersion'))<(0,45,0):raise StoreError('Settings API 1 requires Studio 0.45.0 or newer.')
     if p.get('schemaVersion') != 1 or not ID.fullmatch(str(p.get('id',''))): raise StoreError('Unsupported package manifest.')
     for field, maximum in [('name',100),('description',1000),('license',200)]:
@@ -239,6 +241,8 @@ def widget_package(raw):
 def require_widget_version(widgets,manifest):
     if studio_contract.requires_card_text_alignment(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,61):
         raise StoreError('Card text alignment requires Studio 0.52.61+.')
+    if studio_contract.requires_settings_tabs(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,81):
+        raise StoreError('Settings tabs require Studio 0.52.81+.')
     if studio_contract.requires_press_feedback(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,60):
         raise StoreError('Widget press feedback requires Studio 0.52.60+.')
     if any(w.get('kind')=='homeassistant' and 'layout' in w.get('studio',{}) for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,57):

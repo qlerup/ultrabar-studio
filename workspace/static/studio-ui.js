@@ -4,7 +4,48 @@ window.studioPackageUI=(()=>{
   const node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
   const button=(label,run,cls='')=>{const b=node('button',cls,label);b.type='button';b.onclick=run;return b;};
   const option=(select,value,label)=>{const o=node('option','',label);o.value=value;select.append(o);};
-  function fields(panel,schema,values,changed,{sources={},metrics={},prefix='setting'}={}){
+  const selectedTabs=new Map();
+  function fields(panel,schema,values,changed,options={}){
+    const {sources={},metrics={},prefix='setting',owner=prefix,beforeTab}=options;
+    if(schema.tabs){
+      const bar=node('div','settings-tab-list');
+      bar.setAttribute('role','tablist');
+      bar.setAttribute('aria-label','Settings');
+      const body=node('div','settings-tab-panel');
+      body.setAttribute('role','tabpanel');
+      body.id=prefix+'-tabpanel';
+      const byKey=new Map(schema.fields.map(field=>[field.key,field]));
+      function select(tab,index){
+        selectedTabs.set(owner,tab.id);
+        Array.from(bar.children).forEach((item,i)=>{
+          item.setAttribute('aria-selected',String(index===i));
+          item.tabIndex=index===i?0:-1;
+        });
+        body.setAttribute('aria-labelledby',bar.children[index].id);
+        body.replaceChildren();
+        beforeTab?.(body,tab.id);
+        fields(body,{fields:tab.fields.map(key=>byKey.get(key))},values,changed,options);
+      }
+      schema.tabs.forEach((tab,i)=>{
+        const item=button(tab.label,()=>select(tab,i));
+        item.id=prefix+'-tab-'+tab.id;
+        item.setAttribute('role','tab');
+        item.setAttribute('aria-controls',body.id);
+        item.onkeydown=event=>{
+          const count=schema.tabs.length;
+          const index={ArrowLeft:(i+count-1)%count,ArrowRight:(i+1)%count,Home:0,End:count-1}[event.key];
+          if(typeof index!=='number')return;
+          event.preventDefault();
+          select(schema.tabs[index],index);
+          bar.children[index].focus();
+        };
+        bar.append(item);
+      });
+      panel.append(bar,body);
+      const index=Math.max(0,schema.tabs.findIndex(tab=>tab.id===selectedTabs.get(owner)));
+      select(schema.tabs[index],index);
+      return;
+    }
     for(const field of schema.fields){
       const value=values[field.key]??field.default;
       const source=sources[field.key],choices=source==='pc.drives'?[{value:'all',label:'All drives (2 at a time)'},...[...new Set([...(metrics.disks||[]).map(d=>d.name),value].filter(v=>v&&v!=='all'))].map(value=>({value,label:value.slice(0,2)}))]:field.options;
