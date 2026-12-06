@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.83 Windows
+# UltraBar Studio — 0.52.84 Windows
+
+## 0.52.84 update
+
+Slideshow widgets can select local photos in Studio and display them on Core.
 
 ## 0.52.83 update
 

@@ -153,7 +153,7 @@ def specifications(profiles):
             spec = payload.get('params')
             if widget.get('type') != 'PC_CONTROL' or not re.fullmatch(r'studio_native_[a-f0-9]{32}', key):
                 raise EditError('Invalid native widget ID or type.')
-            if not isinstance(spec, dict) or spec.get('kind') not in ('cpu', 'memory', 'gpu', 'disk', 'clock', 'bambu','scene','homeassistant','folder','folderBack'):
+            if not isinstance(spec, dict) or spec.get('kind') not in ('cpu', 'memory', 'gpu', 'disk', 'clock', 'bambu','scene','slideshow','homeassistant','folder','folderBack'):
                 raise EditError('Choose a supported Studio widget.')
             from bambu_contract import validate as validate_bambu
             try:validate_bambu(spec)
@@ -185,6 +185,12 @@ def specifications(profiles):
                 drives = spec['drives']
                 if not isinstance(drives, list) or not 1 <= len(drives) <= 2 or any(not isinstance(d, str) or not re.fullmatch(r'[A-Z]:\\', d) for d in drives) or len(set(drives)) != len(drives):
                     raise EditError('Each disk widget can show at most two distinct drives.')
+            if spec['kind'] == 'slideshow':
+                from widget_images import slideshow_hashes
+                try:
+                    slideshow_hashes(spec)
+                except ValueError as exc:
+                    raise EditError(str(exc)) from exc
             effective = dict(spec, background=widget.get('bgColor') or '#192325')
             if spec['kind'] in ('folder', 'folderBack'):
                 target = spec.get('target')

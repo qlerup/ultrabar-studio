@@ -232,3 +232,5 @@ body.editing>.sidebar~main>.heading,body.editing .connect-panel,body.editing #di
 .settings-tab-list button{white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .settings-tab-list [aria-selected="true"]{border-bottom:2px solid currentColor;font-weight:600}
 .settings-tab-panel{display:grid;gap:8px;min-width:0}
+
+.photo-setting-row{display:flex;align-items:center;gap:.6rem;margin:.3rem 0}.photo-setting-thumb{width:3rem;height:2.2rem}.photo-setting-thumb img,.photo-preview img{width:100%;height:100%;object-fit:cover}.photo-preview{overflow:hidden;padding:0!important;background:black!important}

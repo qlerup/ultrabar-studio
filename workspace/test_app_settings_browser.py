@@ -89,3 +89,30 @@ class AppSettingsBrowserTests(unittest.TestCase):
             saved=page.request.get('http://'+host+'/api/editor',headers={'X-Studio-Token':server.SESSION_TOKEN}).json()['draft']
             cards=[w for profile in saved['profiles'] for w in profile['homeData'] if w.get('name')=='Package clock']
             self.assertEqual(cards[0]['param']['payload']['params']['packageSettings'],{'chimes':False,'faceColor':'#654321'})
+
+    def test_slideshow_photo_picker_persists_multiple_photos(self):
+        import store
+        from test_widget_images import png
+        field = dict(key='photos', label='Photos', type='string', default='', maxLength=2048)
+        panel = dict(api=2, settings=dict(api=1, fields=[field]), sources={'photos':'local.photos'})
+        widget = dict(id='album', name='Photo Slideshow', kind='slideshow', studio=panel)
+        record = dict(id='test.album', name='Photo Slideshow', type='corebar-widget', version='1.0.0',
+                      widgets=store.widget_package(json.dumps(dict(widgetApi=1,runtime='studio-native-v1',widgets=[widget])).encode()))
+        with sync_playwright() as pw, fixture.ActionWizardTests().workspace(pw) as (page,host,*_), patch.object(server.store,'records',return_value={'album':record}):
+            page.route('**/api/store/installed',lambda route:route.fulfill(json=dict(installed=[record],widgets=server.store.templates())))
+            page.evaluate("window.dispatchEvent(new Event('studio-store-changed'))")
+            page.locator('#mode-layout').click()
+            page.locator('#widget-library').get_by_role('button',name='Photo Slideshow',exact=True).drag_to(page.locator('#core-screen'))
+            page.get_by_label('Photos', exact=True).set_input_files([
+                dict(name='a.png',mimeType='image/png',buffer=png('#123456')),
+                dict(name='b.png',mimeType='image/png',buffer=png('#abcdef'))])
+            expect(page.locator('.photo-setting-row img')).to_have_count(2)
+            expect(page.locator('#core-screen .photo-preview img')).to_have_count(1)
+            page.locator('#draft-save').click()
+            expect(page.locator('#draft-status')).to_contain_text('Draft saved')
+            saved=page.request.get('http://'+host+'/api/editor',headers={'X-Studio-Token':server.SESSION_TOKEN}).json()['draft']
+            card=next(w for p in saved['profiles'] for w in p['homeData'] if w.get('name')=='Photo Slideshow')
+            photos=card['param']['payload']['params']['packageSettings']['photos'].split(',')
+            self.assertEqual(len(set(photos)),2)
+            page.get_by_role('button',name='Remove photo 1').click()
+            expect(page.locator('.photo-setting-row img')).to_have_count(1)

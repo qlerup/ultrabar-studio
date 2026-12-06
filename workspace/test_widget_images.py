@@ -19,6 +19,16 @@ class ShortcutImageTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.server=SimpleNamespace(DATA_DIR=Path(self.temp.name),adb=Mock())
 
+    def test_album_references_are_ordered_and_transferred_once(self):
+        a, b = 'a' * 64, 'b' * 64
+        spec = dict(kind='slideshow', packageSettings=dict(photos=','.join([b, a, b])))
+        card = dict(param=dict(payload=dict(action='studioNative', params=spec)))
+        self.assertEqual(widget_images.slideshow_hashes(spec), [b, a, b])
+        self.assertEqual(widget_images.picture_hashes([dict(homeData=[card])]), {a, b})
+        spec['packageSettings']['photos'] = '../other.png'
+        with self.assertRaises(ValueError):
+            widget_images.picture_hashes([dict(homeData=[card])])
+
     def test_upload_normalizes_and_retrieves_by_verified_hash(self):
         image=widget_images.store_picture(self.server,png(size=(1024,768)))
         raw=widget_images.read_picture(self.server,image['sha256'])

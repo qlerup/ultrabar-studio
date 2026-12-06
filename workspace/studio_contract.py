@@ -132,7 +132,12 @@ def validate(descriptor, kind):
             if any(option['value'] != 'silent' and option['value'] not in sounds for option in field['options']):
                 raise ValueError('Sound choices must name a package sound or silent.')
     if 'sources' in descriptor:
-        if kind != 'disk' or descriptor['sources'] != {'drive': 'pc.drives'} or not any(f['key'] == 'drive' for f in descriptor.get('settings', {}).get('fields', [])):
+        if kind == 'slideshow':
+            photos = next((f for f in schema['fields'] if f['key'] == 'photos'), None) if 'settings' in descriptor else None
+            if (descriptor['api'] != 2 or descriptor['sources'] != {'photos': 'local.photos'}
+                    or not photos or photos['type'] != 'string' or photos['default'] != '' or photos['maxLength'] != 2048):
+                raise ValueError('A slideshow requires an empty photos string field with maxLength 2048 and local.photos source.')
+        elif kind != 'disk' or descriptor['sources'] != {'drive': 'pc.drives'} or not any(f['key'] == 'drive' for f in descriptor.get('settings', {}).get('fields', [])):
             raise ValueError('studio: unsupported setting source.')
     if 'connection' in descriptor:
         connection = descriptor['connection']

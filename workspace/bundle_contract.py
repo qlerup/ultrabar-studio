@@ -11,6 +11,8 @@ def validate(manifest,parse):
     templates=parse(json.dumps(descriptor).encode())
     if requires_card_text_alignment(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,61):
         raise ValueError('Card text alignment requires Studio 0.52.61+.')
+    if any(w.get('kind') == 'slideshow' for w in templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,84):
+        raise ValueError('Slideshow widgets require Studio 0.52.84+.')
     if requires_sound_settings(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,83):
         raise ValueError('Configurable event sounds require Studio 0.52.83+.')
     if requires_settings_tabs(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,81):

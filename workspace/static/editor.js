@@ -529,6 +529,47 @@
   function studioBinding(spec){
     return studioBindings.get(spec.packageId+':'+spec.widgetKey)||[...studioBindings.values()].find(b=>b.packageId===spec.packageId&&(b.kind===spec.kind||b.kindOptions?.includes(spec.kind)));
   }
+  function renderPhotoPicker(panel,field,value,changed){
+    const photos=value ? value.split(',') : [];
+    const label=el('label','property-field',field.label), input=el('input');
+    input.type='file'; input.multiple=true; input.accept='image/jpeg,image/png,image/webp';
+    label.append(input);
+    if(field.help)label.append(el('small','muted',field.help));
+    panel.append(label);
+    input.onchange=async()=>{
+      const files=Array.from(input.files);
+      if(!files.length)return;
+      actionSaving=true;busy=true;updateControls();input.disabled=true;
+      try{
+        if(files.length+photos.length>31)throw new Error('Choose up to 31 photos per widget.');
+        const added=[];
+        for(const file of files){
+          const bitmap=await createImageBitmap(file);
+          let blob;
+          try{
+            const scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height));
+            const canvas=document.createElement('canvas');
+            canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+            canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+            canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+            blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+          }finally{bitmap.close();}
+          if(!blob)throw new Error('Could not read '+file.name);
+          const body=new FormData(); body.append('image',blob,'photo.png');
+          const data=await(await api('/api/pc/images',{method:'POST',body})).json();
+          added.push(data.image.sha256);
+        }
+        if(input.isConnected)changed([...photos,...added].join(','));
+      }catch(error){message(error.message,true);}
+      finally{actionSaving=false;busy=false;updateControls();input.disabled=false;input.value='';}
+    };
+    photos.forEach((hash,i)=>{
+      const row=el('div','photo-setting-row'),thumb=el('span','photo-setting-thumb');
+      showShortcutPicture('/api/pc/images/'+hash,thumb);
+      row.append(thumb,button('Remove photo '+(i+1),()=>changed(photos.filter((_,index)=>index!==i).join(','))));
+      panel.append(row);
+    });
+  }
   function renderPackageSettings(panel,spec,widget){
     const binding=studioBinding(spec);
     if(!binding){panel.append(el('p','muted','Install this widget package to load its settings.'));return;}
@@ -536,7 +577,7 @@
     const update=(key,value)=>change(()=>{spec[key]=value;if(descriptor.sources?.[key]==='pc.drives')delete spec.drives;});
     const picker=target=>packageUI.picker(target,binding,spec,update);
     if(descriptor.connection && !descriptor.connection.tab)picker(panel);
-    const fieldOptions={sources:descriptor.sources,metrics:pcMetrics,prefix:'widget-setting',
+    const fieldOptions={photos:renderPhotoPicker,sources:descriptor.sources,metrics:pcMetrics,prefix:'widget-setting',
       owner:JSON.stringify([binding.packageId,binding.widgetKey]),beforeTab:(target,id)=>{
         if(descriptor.connection?.tab===id)picker(target);
       }};
@@ -836,6 +877,12 @@
   }
   function renderNativePreview(w,card){
     const spec=nativeSpec(w);card.classList.add('native-preview');card.style.backgroundColor=w.bgColor||'#192325';card.style.color=spec.textColor||'#eef6f2';card.style.setProperty('--widget-accent',spec.accent);
+    if(spec.kind==='slideshow'){
+      card.replaceChildren();card.classList.add('photo-preview');
+      const hash=spec.packageSettings?.photos?.split(',')[0];
+      if(hash)showShortcutPicture('/api/pc/images/'+hash,card);
+      return;
+    }
     if(isNavigation(w)){
       card.classList.add('folder-card');
       card.replaceChildren();
@@ -1844,7 +1891,7 @@
   $('edit-show-names').onchange=()=>change(()=>current().showName=$('edit-show-names').checked);
   $('widget-undo').onclick=()=>{if(working||!history.length)return;Object.assign(draft,history.pop());backgroundIndex=-1;dirty=true;pcWidgetForms.clear();resetActionComposer();renderEditor();};
   $('action-undo').onclick=()=>$('widget-undo').click();
-  $('draft-save').onclick=()=>operation(async()=>{await save();message('Draft saved on this PC. Core has not been changed.');});
+  $('draft-save').onclick=()=>operation(async()=>{await save();renderEditor();message('Draft saved on this PC. Core has not been changed.');});
   function showDeployConfirmation(){
     const dialog=$('deploy-dialog'),overwrite=Boolean(coreConflictHash);
     $('deploy-conflict').hidden=!overwrite;

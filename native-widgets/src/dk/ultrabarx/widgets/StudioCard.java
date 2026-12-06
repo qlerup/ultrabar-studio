@@ -36,6 +36,7 @@ public final class StudioCard extends View {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static boolean started = false;
     private final Paint paint = new Paint(3);
+    private final PhotoSlides slides = new PhotoSlides();
     private final HomeTile home = new HomeTile();
     private boolean homeActive;
     private String folderTarget;
@@ -221,6 +222,10 @@ public final class StudioCard extends View {
         boolean folder = spec != null && ("folder".equals(spec.optString("kind")) || "folderBack".equals(spec.optString("kind")));
         folderTarget = folder ? spec.optString("target") : null;
         setClickable(folder || bambuSpec != null || homeActive);
+        if (spec != null && "slideshow".equals(spec.optString("kind"))) {
+            slides.draw(this, c, spec.optJSONObject("packageSettings"));
+            return;
+        }
         if (folder) {
             c.save();
             c.scale(scale, scale);

@@ -214,7 +214,9 @@ def widget_package(raw):
         base={k:v for k,v in w.items() if k in ('name','kind','background','textColor','accent')}
         if w.get('kind')=='scene' and (not isinstance(w.get('studio'),dict) or 'layout' not in w['studio']):
             raise StoreError('A scene widget requires its own layout.')
-        if w.get('kind') in ('bambu','scene','homeassistant'):
+        if w.get('kind') == 'slideshow' and (not isinstance(w.get('studio'), dict) or w['studio'].get('sources') != {'photos': 'local.photos'}):
+            raise StoreError('A slideshow requires the local.photos picker.')
+        if w.get('kind') in ('bambu','scene','homeassistant','slideshow'):
             if not isinstance(w.get('name'),str) or not 1<=len(w['name'])<=100:raise StoreError('Invalid printer widget name.')
             for color in ('background','textColor','accent'):
                 if color in w and not re.fullmatch(r'#[a-fA-F0-9]{6}',str(w[color])):raise StoreError('Invalid widget color.')
@@ -241,6 +243,8 @@ def widget_package(raw):
 def require_widget_version(widgets,manifest):
     if studio_contract.requires_card_text_alignment(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,61):
         raise StoreError('Card text alignment requires Studio 0.52.61+.')
+    if any(w.get('kind') == 'slideshow' for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,84):
+        raise StoreError('Slideshow widgets require Studio 0.52.84+.')
     if studio_contract.requires_sound_settings(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,83):
         raise StoreError('Configurable event sounds require Studio 0.52.83+.')
     if studio_contract.requires_settings_tabs(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,81):

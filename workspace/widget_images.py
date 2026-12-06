@@ -91,8 +91,28 @@ try {
     except (OSError,subprocess.TimeoutExpired,ValueError):return None
 
 
+def slideshow_hashes(spec):
+    settings = spec.get('packageSettings', {})
+    album = settings.get('photos', '') if isinstance(settings, dict) else None
+    if not isinstance(album, str) or len(album) > 2048:
+        raise ValueError('Invalid slideshow album.')
+    photos = album.split(',') if album else []
+    if any(not HEX.fullmatch(photo) for photo in photos):
+        raise ValueError('Invalid slideshow picture reference.')
+    return photos
+
+
 def picture_hashes(profiles):
-    return {key for profile in profiles for item in [profile, *profile['homeData']]
+    photos = set()
+    for profile in profiles:
+        for widget in profile['homeData']:
+            param = widget.get('param')
+            payload = param.get('payload') if isinstance(param, dict) else None
+            if isinstance(payload, dict) and payload.get('action') == 'studioNative':
+                spec = payload.get('params')
+                if isinstance(spec, dict) and spec.get('kind') == 'slideshow':
+                    photos.update(slideshow_hashes(spec))
+    return photos | {key for profile in profiles for item in [profile, *profile['homeData']]
             if (key := picture_hash(item.get('icon')))}
 
 
