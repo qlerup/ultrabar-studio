@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.86 for Windows and Ubuntu
+# UltraBar Studio — 0.52.87 for Windows and Ubuntu
+
+## 0.52.87 update
+
+Store guide widgets can unfold in the Core bar and show package-owned pages. Tap through the guide, then fold or swipe down to return. Windows and Ubuntu include the same Core widget runtime.
 
 ## 0.52.86 update
 
