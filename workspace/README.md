@@ -1,4 +1,10 @@
-# UltraBar Studio — 0.52.84 Windows
+# UltraBar Studio — 0.52.85 for Windows and Ubuntu
+
+## 0.52.85 update
+
+Choose the Windows x64 installer or the Ubuntu 24.04 amd64 desktop preview. Studio selects and verifies the update package for your operating system. The Linux Store uses Ubuntu’s Android package tools.
+
+Linux connects over Wi-Fi ADB. Use Manual connection in a NAT-based VM. Windows PC actions, tray integration and saved Bambu printer connections are currently Windows-only. Profiles with Bambu cards require those printer connections to deploy.
 
 ## 0.52.84 update
 

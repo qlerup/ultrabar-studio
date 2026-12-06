@@ -1,11 +1,12 @@
 """Verified release downloads and explicit installer launch."""
 import json
 import logging
+import sys
 import re
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-VERSION = '0.52.84'
+VERSION = '0.52.85'
 REPOSITORY = 'qlerup/ultrabar-studio'
 RELEASES_URL = f'https://github.com/{REPOSITORY}/releases'
 RELEASE_FEED_URL = RELEASES_URL + '/latest/download/studio-update.json'
@@ -19,6 +20,12 @@ def version_tuple(value):
     if not isinstance(value, str) or not re.fullmatch(rf'v?{VERSION_NUMBER}', value):
         raise UpdateError('The release has an unsupported version number.')
     return tuple(map(int, value.removeprefix('v').split('.')))
+
+def installer_name(version, platform=None):
+    if (platform or sys.platform) == 'linux':
+        return f'ultrabar-studio_{version}_amd64.deb'
+    return f'UltraBarStudio-Setup-{version}.exe'
+
 
 def check_latest():
     headers={
@@ -48,7 +55,7 @@ def check_latest():
     latest = release.get('tag_name')
     newer = version_tuple(latest) > version_tuple(VERSION)
     version = latest.removeprefix('v')
-    expected = f'UltraBarStudio-Setup-{version}.exe'
+    expected = installer_name(version)
     assets = release.get('assets', [])
     if not isinstance(assets, list):
         raise UpdateError('The release information is incomplete.')
@@ -80,7 +87,8 @@ def remove_old_installers(folder):
     current = version_tuple(VERSION)
     try:
         for path in folder.iterdir():
-            match = INSTALLER_NAME.fullmatch(path.name)
+            match = (re.fullmatch(rf'ultrabar-studio_({VERSION_NUMBER})_amd64\.deb', path.name)
+                     if sys.platform == 'linux' else INSTALLER_NAME.fullmatch(path.name))
             if not match or version_tuple(match.group(1)) >= current:
                 continue
             try:
@@ -149,7 +157,7 @@ class Updater:
             if not release['update_available'] or not release['download_available']:
                 raise UpdateError('No newer installer with a verified checksum is available.')
             folder.mkdir(parents=True,exist_ok=True)
-            destination=folder/('UltraBarStudio-Setup-'+release['latest_version']+'.exe')
+            destination=folder/installer_name(release['latest_version'])
             partial=destination.with_suffix('.part')
             self.set(total=release['size'],message='Downloading Studio '+release['latest_version']+'...')
             digest=hashlib.sha256();received=0;started=time.monotonic()

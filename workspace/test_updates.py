@@ -19,7 +19,7 @@ class UpdateTests(unittest.TestCase):
         self.assertFalse(self.check('v0.9.0')['update_available'])
 
     def test_installer_and_safe_release_url(self):
-        data=self.check('v0.100.0', html_url='https://evil.example', assets=[dict(name='UltraBarStudio-Setup-0.100.0.exe',state='uploaded')])
+        data=self.check('v0.100.0', html_url='https://evil.example', assets=[dict(name=updates.installer_name('0.100.0'),state='uploaded')])
         self.assertTrue(data['installer_available'])
         self.assertEqual(data['release_url'],updates.RELEASES_URL+'/tag/v0.100.0')
         self.assertFalse(self.check('v0.100.0')['installer_available'])
@@ -44,7 +44,7 @@ class UpdateTests(unittest.TestCase):
 
     def test_release_asset_feed_avoids_rest_api_and_preserves_verified_metadata(self):
         release=dict(tag_name='v99.0.0',draft=False,prerelease=False,
-                     assets=[dict(name='UltraBarStudio-Setup-99.0.0.exe',state='uploaded',size=123,digest='sha256:'+'a'*64)])
+                     assets=[dict(name=updates.installer_name('99.0.0'),state='uploaded',size=123,digest='sha256:'+'a'*64)])
         with patch.object(updates,'urlopen',return_value=io.BytesIO(json.dumps(release).encode())) as fetch:
             result=updates.check_latest()
         self.assertTrue(result['download_available'])
@@ -130,6 +130,7 @@ class UpdateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);(root/'release').mkdir()
             installer=root/'release'/f'UltraBarStudio-Setup-{updates.VERSION}.exe';installer.write_bytes(b'MZ-release-test')
+            (installer.parent/updates.installer_name(updates.VERSION,'linux')).write_bytes(b'deb-test')
             (root/'README.md').write_text('# Studio\n\n## Current update\n\nCurrent notes.\n\n## Previous update\nOld notes.',encoding='utf-8')
             with patch.object(make_update_feed,'__file__',str(root/'make_update_feed.py')):make_update_feed.main()
             feed=json.loads((root/'release/studio-update.json').read_text())
@@ -166,7 +167,7 @@ class DownloadTests(unittest.TestCase):
         from pathlib import Path
         from tempfile import TemporaryDirectory
 
-        with TemporaryDirectory() as tmp, patch.object(updates, 'VERSION', '0.52.10'):
+        with patch.object(updates.sys, 'platform', 'win32'), TemporaryDirectory() as tmp, patch.object(updates, 'VERSION', '0.52.10'):
             root = Path(tmp)
             draft = root / 'draft.json'
             draft.write_bytes(b'draft')

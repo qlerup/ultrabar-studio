@@ -17,7 +17,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Native widget build failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'App build failed.' }
 & $studioCompiler installer.iss
 if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
+& docker build --platform linux/amd64 -f linux/Dockerfile --output type=local,dest=release ..
+if ($LASTEXITCODE -ne 0) { throw 'Linux package build failed.' }
 & $studioPython make_update_feed.py
 if ($LASTEXITCODE -ne 0) { throw 'Update feed build failed.' }
-Get-FileHash 'release/UltraBarStudio-Setup-0.52.84.exe' -Algorithm SHA256
+Get-FileHash 'release/UltraBarStudio-Setup-0.52.85.exe' -Algorithm SHA256
 

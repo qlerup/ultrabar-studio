@@ -9,9 +9,11 @@
 <img width="2551" height="1141" alt="image" src="https://github.com/user-attachments/assets/9eab287b-4ec9-40e5-bb7f-439abccb715f" />
 
 
-A community-built Windows companion for UltraBar X / CoreBAR. Independent of the official UltraBarX software.
+A community-built desktop companion for UltraBar X / CoreBAR. Independent of the official UltraBarX software.
 
-[Download UltraBar Studio for Windows](https://github.com/qlerup/ultrabar-studio/releases/latest)
+[Download UltraBar Studio for Windows x64 or Ubuntu 24.04 amd64](https://github.com/qlerup/ultrabar-studio/releases/latest)
+
+The Ubuntu desktop preview is a GTK application. Download the .deb and install it with `sudo apt install ./ultrabar-studio_*_amd64.deb`, then open UltraBar Studio from the app menu. In a VM, use Manual connection if discovery cannot see your LAN. PC actions, tray integration and saved Bambu printer connections currently require Windows. Deploying a profile containing Bambu widgets requires its saved printer connections.
 
 ## Get started
 
@@ -63,7 +65,7 @@ Developers can submit their own supported apps, widgets and presets so other use
 
 Studio's Windows installer and executable are currently not code-signed. Windows may show an **unrecognized app**, **unknown publisher** or **Windows protected your PC** warning because the file or publisher does not have an established reputation. That reputation warning alone does not mean malware has been detected; it is also not a guarantee that software is safe or free of defects. See [Microsoft's SmartScreen explanation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
 
-Download Studio only from this repository's official [Releases](https://github.com/qlerup/ultrabar-studio/releases). Each release includes the Windows installer, a SHA-256 checksum file and metadata for the in-app updater. Verify the source and decide whether you trust the download before running it.
+Download Studio only from this repository's official [Releases](https://github.com/qlerup/ultrabar-studio/releases). Each release includes the Windows installer, the Ubuntu package, a SHA-256 checksum file and metadata for the in-app updater. Verify the source and decide whether you trust the download before running it.
 
 ## Independence and use at your own risk
 

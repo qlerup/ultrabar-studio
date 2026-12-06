@@ -10,6 +10,8 @@
 !/workspace/
 /workspace/*
 !/workspace/.gitignore
+!/workspace/linux/
+!/workspace/linux/**
 !/workspace/*.py
 !/workspace/*.ps1
 !/workspace/*.iss

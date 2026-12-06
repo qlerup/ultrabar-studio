@@ -1,0 +1,12 @@
+**
+!LICENSE
+!workspace/
+!workspace/*.py
+!workspace/requirements.txt
+!workspace/static/
+!workspace/static/**
+!workspace/assets/
+!workspace/assets/**
+workspace/assets/android/aapt.exe
+!workspace/linux/
+!workspace/linux/*

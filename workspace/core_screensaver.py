@@ -36,7 +36,7 @@ def candidate(server, path, entry):
         descriptor = json.loads(marker)
         if not isinstance(descriptor, dict) or type(descriptor.get('api')) is not int or descriptor != {'api': 1}:
             raise ValueError()
-        aapt = str(server.ROOT / 'assets/android/aapt.exe')
+        aapt = str(server.AAPT)
 
         def dump(kind, *arguments):
             result = subprocess.run([aapt, 'dump', kind, str(path), *arguments],

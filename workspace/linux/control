@@ -1,0 +1,9 @@
+Package: ultrabar-studio
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: UltraBar Studio <qlerup@users.noreply.github.com>
+Depends: python3 (>= 3.12), python3 (<< 3.13), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, adb, aapt, pkexec, polkit-1-auth-agent, iproute2, ca-certificates
+Description: UltraBar Studio desktop Linux preview for Ubuntu 24.04
+ Configure CoreBAR devices from a GTK desktop window.

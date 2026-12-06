@@ -321,11 +321,11 @@ def inspect_apk(server,path,entry):
         embedded=bundle_contract.inspect_apk(path,entry)
         if embedded is not None:bundle_contract.validate(dict(entry,bundledWidgets=embedded),widget_package)
         if entry.get('settings'):app_settings_contract.inspect_apk(path,entry['settings'])
-        r=subprocess.run([str(server.ROOT/'assets/android/aapt.exe'),'dump','badging',str(path)],capture_output=True,timeout=15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        r=subprocess.run([str(server.AAPT),'dump','badging',str(path)],capture_output=True,timeout=15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         info=r.stdout.decode('utf-8',errors='replace')
         if r.returncode: raise StoreError('Could not inspect APK metadata.')
         if entry.get('settings'):
-            manifest=subprocess.run([str(server.ROOT/'assets/android/aapt.exe'),'dump','xmltree',str(path),'AndroidManifest.xml'],capture_output=True,timeout=15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            manifest=subprocess.run([str(server.AAPT),'dump','xmltree',str(path),'AndroidManifest.xml'],capture_output=True,timeout=15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             if manifest.returncode:raise StoreError('Could not inspect the app settings receiver.')
             app_settings_contract.validate_receiver(manifest.stdout.decode('utf-8',errors='replace'),entry['android']['packageId'])
         package=re.search(r"^package: name='([^']+)' versionCode='([0-9]+)'",info,re.M)

@@ -21,7 +21,11 @@ from hardware import MODULE_SERIAL, ModuleDiscovery, inventory, register_can_mod
 ROOT = Path(__file__).resolve().parent
 PACKAGED = getattr(sys, 'frozen', False)
 ADB = ROOT / 'platform-tools' / 'adb.exe' if PACKAGED else ROOT.parent / 'tools' / 'platform-tools' / 'adb.exe'
+AAPT = ROOT / 'assets/android/aapt.exe' if os.name == 'nt' else Path('/usr/bin/aapt')
 DATA_DIR = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'UltraBar Studio' if PACKAGED else ROOT / 'data'
+if sys.platform == 'linux':
+    ADB = Path('/usr/bin/adb')
+    DATA_DIR = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share') / 'ultrabar-studio'
 PREFERENCES = '/data/user/0/com.ultrabar.launch/shared_prefs/my_preferences.xml'
 app = Flask(__name__, static_folder='static', static_url_path='/static')
 app.config['MAX_CONTENT_LENGTH'] = 3*1024*1024
