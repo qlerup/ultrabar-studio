@@ -32,6 +32,15 @@ Java.perform(function () {
     function reportReady() {
         if (updateLayout() && !ready) { ready = true; send({ready: true}); }
     }
+    const slides = () => Java.use('dk.ultrabarx.widgets.PhotoSlides');
+    rpc.exports.slideRequest = () => new Promise((resolve,reject) => Java.perform(() => {
+        try { resolve(JSON.parse(String(slides().request()))); }
+        catch (error) { reject(error); }
+    }));
+    rpc.exports.updateSlides = (keep, data) => new Promise((resolve,reject) => Java.perform(() => {
+        try { slides().update(JSON.stringify(keep), JSON.stringify(data)); resolve(true); }
+        catch (error) { reject(error); }
+    }));
     rpc.exports.setCompactProfiles = next => new Promise((resolve, reject) =>
         Java.perform(() => Java.scheduleOnMainThread(() => {
             try { profiles = next; resolve(updateLayout()); }

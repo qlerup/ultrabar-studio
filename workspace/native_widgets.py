@@ -440,6 +440,23 @@ class NativeWidgets:
                         script.on('message', message)
                         script.load()
                         pid = new_pid
+                    # Only serve photos explicitly selected on this Core. Core keeps at most
+                    # four JPEGs in memory and requests only missing entries on rotation.
+                    albums = {h for spec in specs.values() if spec.get('kind') == 'slideshow'
+                              for h in spec.get('packageSettings', {}).get('photos', '').split(',') if h}
+                    if albums and session_ready.is_set():
+                        import widget_images
+                        request = call_runtime('slide_request')
+                        incoming = {}
+                        for photo in request.get('missing', [])[:4]:
+                            if isinstance(photo, str) and photo in albums:
+                                try:
+                                    jpeg = widget_images.compact_slide(widget_images.read_picture(self.server, photo))
+                                except (ValueError, OSError):
+                                    continue
+                                incoming[photo] = base64.b64encode(jpeg).decode('ascii')
+                        if incoming or request.get('prune'):
+                            call_runtime('update_slides', [h for h in request['keep'] if h in albums], incoming)
                     compact_profiles = self.compact_profiles
                     if applied_compact_profiles != compact_profiles:
                         call_runtime('set_compact_profiles', compact_profiles)

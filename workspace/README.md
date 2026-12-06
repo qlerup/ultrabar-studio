@@ -2,7 +2,7 @@
 
 ## 0.52.84 update
 
-Slideshow widgets can select local photos in Studio and display them on Core.
+Slideshow widgets can select local photos in Studio and display them on Core. Studio streams compact JPEGs as needed. Core keeps at most four compressed photos in memory and writes no slideshow photos to storage.
 
 ## 0.52.83 update
 

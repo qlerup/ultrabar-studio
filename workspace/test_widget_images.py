@@ -24,10 +24,31 @@ class ShortcutImageTests(unittest.TestCase):
         spec = dict(kind='slideshow', packageSettings=dict(photos=','.join([b, a, b])))
         card = dict(param=dict(payload=dict(action='studioNative', params=spec)))
         self.assertEqual(widget_images.slideshow_hashes(spec), [b, a, b])
-        self.assertEqual(widget_images.picture_hashes([dict(homeData=[card])]), {a, b})
+        self.assertEqual(widget_images.album_hashes([dict(homeData=[card])]), {a, b})
+        self.assertEqual(widget_images.picture_hashes([dict(homeData=[card])]), set())
         spec['packageSettings']['photos'] = '../other.png'
         with self.assertRaises(ValueError):
-            widget_images.picture_hashes([dict(homeData=[card])])
+            widget_images.album_hashes([dict(homeData=[card])])
+
+    def test_album_limit_counts_unique_device_photos_across_cards(self):
+        def card(ids):
+            spec = dict(kind='slideshow', packageSettings=dict(photos=','.join(ids)))
+            return dict(param=dict(payload=dict(action='studioNative', params=spec)))
+        ids = [format(i, '064x') for i in range(31)]
+        profile = dict(homeData=[card(ids[:30]), card(ids[:10])])
+        self.assertEqual(len(widget_images.album_hashes([profile])), 30)
+        profile['homeData'].append(card(ids[-1:]))
+        with self.assertRaises(editor.EditError):
+            widget_images.album_hashes([profile])
+
+    def test_noisy_photo_fits_the_core_budget(self):
+        image = Image.effect_noise((512, 512), 110)
+        data = io.BytesIO()
+        image.save(data, 'PNG')
+        slide = widget_images.compact_slide(data.getvalue())
+        self.assertLessEqual(len(slide), 24 * 1024)
+        with Image.open(io.BytesIO(slide)) as result:
+            self.assertEqual((result.format, result.size), ('JPEG', (260, 240)))
 
     def test_upload_normalizes_and_retrieves_by_verified_hash(self):
         image=widget_images.store_picture(self.server,png(size=(1024,768)))

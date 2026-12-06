@@ -387,6 +387,7 @@ def validate(profiles, base, restored_removals=()):
                 raise EditError('GPU and individual-drive overlay widgets are no longer supported. Remove these cards before saving or deploying.')
     from native_widgets import specifications
     specifications(profiles)
+    widget_images.album_hashes(profiles)
 
 
 def retain_cleared_slots(profiles, current):

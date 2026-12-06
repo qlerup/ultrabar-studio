@@ -541,7 +541,7 @@
       if(!files.length)return;
       actionSaving=true;busy=true;updateControls();input.disabled=true;
       try{
-        if(files.length+photos.length>31)throw new Error('Choose up to 31 photos per widget.');
+        if(files.length+photos.length>30)throw new Error('Choose up to 30 photos per widget.');
         const added=[];
         for(const file of files){
           const bitmap=await createImageBitmap(file);
@@ -559,6 +559,15 @@
           const data=await(await api('/api/pc/images',{method:'POST',body})).json();
           added.push(data.image.sha256);
         }
+        const all=new Set(added);
+        for(const profile of draft.profiles){
+          for(const widget of profile.homeData){
+            const spec=nativeSpec(widget);
+            if(spec?.kind==='slideshow' && spec.packageSettings?.photos)
+              for(const hash of spec.packageSettings.photos.split(','))all.add(hash);
+          }
+        }
+        if(all.size>30)throw new Error('Core supports up to 30 distinct slideshow photos across all profiles.');
         if(input.isConnected)changed([...photos,...added].join(','));
       }catch(error){message(error.message,true);}
       finally{actionSaving=false;busy=false;updateControls();input.disabled=false;input.value='';}
