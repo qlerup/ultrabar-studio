@@ -50,9 +50,11 @@ Developers can submit their own supported apps, widgets and presets so other use
 <table>
 <tr><th>Name</th><th>Type</th><th>Version</th><th>Description</th></tr>
 <tr><td>Bambu</td><td>Widget</td><td>2.8.18</td><td>Monitor Bambu prints on CoreBAR with live readings, completion and error notifications, and optional screen wake.</td></tr>
-<tr><td>Flip Clock HD</td><td>App</td><td>1.1.2</td><td>A fullscreen photographic flip-clock screensaver that runs on Core even when Studio is closed. Deploy once and choose the theme, date, seconds and idle delay in Studio.</td></tr>
+<tr><td>Flip Clock HD</td><td>App</td><td>1.2.1</td><td>A fullscreen photographic flip-clock screensaver that runs on Core even when Studio is closed. Deploy once and choose the theme, date, seconds and idle delay in Studio.</td></tr>
+<tr><td>Game Helper</td><td>App</td><td>1.0.0</td><td>Browse ROB RUN room keys on Core. Select a location for its cabinets, safes and Mini Drill count. An optional desktop monitor opens the guide when the game starts.</td></tr>
 <tr><td>Home Assistent Sync</td><td>Widget</td><td>1.1.4</td><td>See and control selected Home Assistant entities with capability-aware light and cover controls.</td></tr>
 <tr><td>PC Standby</td><td>App</td><td>1.1.9</td><td>Follow Studio standby and restore Wi-Fi and wireless ADB on the paired Core after a connection loss.</td></tr>
+<tr><td>Photo Slideshow</td><td>Widget</td><td>1.0.2</td><td>Stream your photos from Studio to a large or small Core card. A four-picture memory buffer keeps playback local without saving photos on Core.</td></tr>
 <tr><td>Studio Clock &amp; Date</td><td>Widget</td><td>1.4.1</td><td>A split-flap clock with hinged hour and minute plates, optional seconds and a local date. Available in Large and Small.</td></tr>
 <tr><td>Studio Drive Usage</td><td>Widget</td><td>1.3.2</td><td>Compact card shows one drive and its usage. Choose Large or Small and arrange the card in the CoreBAR preview.</td></tr>
 <tr><td>Studio System Monitor</td><td>Widget</td><td>1.3.2</td><td>Compact card shows CPU, RAM or GPU usage. Choose Large or Small and arrange the card in the CoreBAR preview.</td></tr>
