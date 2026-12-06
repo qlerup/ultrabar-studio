@@ -137,6 +137,7 @@ public final class StudioCard extends View {
                         if(!text.equals(previous)){JSONObject next=new JSONObject(text);state=next;BambuTile.updateSpecs(next.optJSONObject("widgets"));BambuTile.updateArtwork(next.optJSONObject("printerImages"));BambuTile.updateSceneImages(next.optJSONObject("sceneImages"));previous=text;received=Math.abs(System.currentTimeMillis()-file.lastModified())<10000?SystemClock.elapsedRealtime():0;BambuTile.update(next.optJSONObject("printers"),received);}
                     }
                 } catch(Exception ignored) { /* Last sample expires visibly below. */ }
+                GuidePanel.poll();
                 BambuTile.update(state.optJSONObject("printers"),received);
                 main.post(() -> {for(int i=views.size()-1;i>=0;i--){StudioCard v=views.get(i).get();if(v==null)views.remove(i);else v.invalidate();}});
                 try{Thread.sleep(1000);}catch(InterruptedException e){return;}
@@ -294,6 +295,13 @@ public final class StudioCard extends View {
             }
         }
         JSONObject scene = spec == null ? null : spec.optJSONObject("_scene");
+        GuidePanel guide = GuidePanel.find(getContext(), spec);
+        if (guide != null) {
+            bambuSpec = spec;
+            setClickable(true);
+            guide.draw(c,getWidth(),getHeight());
+            return;
+        }
         if (scene != null) {
             String size = small ? "small" : "large";
             boolean stale = received == 0 || SystemClock.elapsedRealtime()-received >= 10000;

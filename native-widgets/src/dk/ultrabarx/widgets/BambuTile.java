@@ -191,6 +191,7 @@ public final class BambuTile {
         private final ArrayList<TemperatureTile> temperatureTiles = new ArrayList<>();
         private View packageView;
         private JSONObject packageFrame;
+        private GuidePanel.Pages guidePages;
         private boolean shortToolLabels;
         private TextView environment;
         private Button pause, stop, light;
@@ -231,7 +232,8 @@ public final class BambuTile {
                 viewportWidth=unit*visibleSlots+gap*(visibleSlots-1);
                 sourceItem=item;sourceAlpha=item.getAlpha();
             }
-            int slots=spec.optInt("expandedSlots",3),visibleSlots=Math.max(slots,Math.round((viewportWidth+gap)/(unit+gap)));
+            GuidePanel guide = GuidePanel.find(getContext(),spec);
+            int slots=guide == null ? spec.optInt("expandedSlots",3) : 5,visibleSlots=Math.max(slots,Math.round((viewportWidth+gap)/(unit+gap)));
             int position=Math.max(0,Math.min(visibleSlots-1,Math.round((from.left-viewportLeft)/(unit+gap))));
             float width=LiquidGeometry.width(unit,gap,viewportWidth,slots);
             float left=viewportLeft+LiquidGeometry.startSlot(position,slots,visibleSlots)*(unit+gap);
@@ -300,8 +302,14 @@ public final class BambuTile {
             };
             packageView.setVisibility(GONE);
             body.addView(packageView,0,new LinearLayout.LayoutParams(-1,0,1));
+            if (guide != null) {
+                body.removeAllViews(); body.setPadding(0,0,0,0);
+                setContentDescription("Expanded guide");handle.setContentDescription("Close guide");
+                guidePages = new GuidePanel.Pages(getContext(),guide,this::close);
+                body.addView(guidePages,new LinearLayout.LayoutParams(-1,-1));
+            }
             refresh();
-            setOnKeyListener((v,key,event)->{if(key==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP)close();return true;}return false;});
+            setOnKeyListener((v,key,event)->{if(key==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP){if(guidePages!=null)guidePages.back();else close();}return true;}return false;});
         }
         private TextView txt(String s,int size,int color,boolean bold){TextView v=new TextView(getContext());v.setText(s);v.setTextColor(color);v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size);v.setSingleLine(true);v.setEllipsize(android.text.TextUtils.TruncateAt.END);if(bold)v.setTypeface(Typeface.create("sans-serif-medium",0));return v;}
         private final class TemperatureTile extends LinearLayout {
@@ -547,6 +555,7 @@ public final class BambuTile {
             return WidgetPresentation.label(currentSpec==null?spec:currentSpec,"nozzle."+tool,"NOZZLE T"+tool);
         }
         void refresh(){
+            if(guidePages!=null)return;
             JSONObject s=snapshot(spec);
             JSONObject current=widgetSpecs.optJSONObject(spec.optString("_widgetId"));
             JSONObject scenes=(current==null?spec:current).optJSONObject("_scene");
