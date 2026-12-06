@@ -1,6 +1,7 @@
 """Count Windows installer downloads for the release GitHub marks as latest."""
 from datetime import datetime,timezone
 import json,os,re,subprocess
+from pathlib import Path
 
 
 def installer_downloads(release):
@@ -21,23 +22,13 @@ def badge(total):
 
 def main():
     repo=os.environ['GITHUB_REPOSITORY']
-    def api(path,method='GET',body=None,optional=False):
-        args=['gh','api','repos/'+repo+path,'--method',method]
-        if body is not None:args+=['--input','-']
-        result=subprocess.run(args,input=json.dumps(body).encode() if body is not None else None,capture_output=True)
-        if result.returncode:
-            if optional and b'HTTP 404' in result.stderr:return None
-            raise RuntimeError('Could not update Studio download badge: '+result.stderr.decode(errors='replace'))
-        return json.loads(result.stdout)
-    release = api('/releases/latest')
+    release = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/releases/latest']))
     total = installer_downloads(release)
     metadata=dict(installerDownloads=total,updatedAt=datetime.now(timezone.utc).isoformat(),releaseTag=release['tag_name'],scope='Windows installer downloads for the latest Studio release.')
-    ref=api('/git/ref/heads/stats',optional=True)
-    tree=api('/git/trees','POST',dict(tree=[dict(path='downloads.svg',mode='100644',type='blob',content=badge(total)),dict(path='downloads.json',mode='100644',type='blob',content=json.dumps(metadata,indent=2)+'\n')]))
-    commit=api('/git/commits','POST',dict(message='Refresh Studio downloads: '+str(total),tree=tree['sha'],parents=[ref['object']['sha']] if ref else []))
-    if ref:api('/git/refs/heads/stats','PATCH',dict(sha=commit['sha'],force=False))
-    else:api('/git/refs','POST',dict(ref='refs/heads/stats',sha=commit['sha']))
-    print('Published Studio installer download count: '+str(total))
+    folder = Path(__file__).resolve().parents[2] / 'docs' / 'assets'
+    (folder / 'downloads.svg').write_text(badge(total), encoding='utf-8')
+    (folder / 'downloads.json').write_text(json.dumps(metadata, indent=2)+'\n', encoding='utf-8')
+
 
 
 if __name__=='__main__':main()
