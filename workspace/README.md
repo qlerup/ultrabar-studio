@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.85 for Windows and Ubuntu
+# UltraBar Studio — 0.52.86 for Windows and Ubuntu
+
+## 0.52.86 update
+
+Ubuntu Studio can save Bambu and Home Assistant connections with the desktop keyring. Configure the connections in the Linux desktop session. System Monitor reports Linux CPU and memory usage, and Drive Usage supports mounted disks. Bambu printer artwork can also be loaded from supported Linux installations.
 
 ## 0.52.85 update
 

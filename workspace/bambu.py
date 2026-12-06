@@ -11,6 +11,7 @@ import re
 import select
 import socket
 import ssl
+import sys
 import struct
 import threading
 import time
@@ -100,7 +101,10 @@ def discover():
 
 
 def protect(raw, decrypt=False):
-    """Windows user-bound DPAPI; never fall back to plaintext storage."""
+    """Protect connection settings for the current desktop user."""
+    if sys.platform == 'linux':
+        from linux_credentials import protect as linux_protect
+        return linux_protect(raw, decrypt)
     if os.name != 'nt':
         raise EditError('Saved printer connections require Windows credential protection.')
     from ctypes import wintypes

@@ -955,7 +955,7 @@
       card.append(el('span','compact-reading',reading));
       if(printer)card.append(el('span','compact-detail',printer.status),bar(printer.progress));
       else if(usage!=null){
-        const detail=spec.kind==='disk'?drive.name.slice(0,2):spec.kind==='memory'?'RAM':spec.kind.toUpperCase();
+        const detail=spec.kind==='disk'?drive.name.replace(/\\$/, ''):spec.kind==='memory'?'RAM':spec.kind.toUpperCase();
         card.append(el('span','compact-detail',detail),bar(usage));
       }
       else if(spec.kind==='clock'&&spec.showDate!==false)card.append(el('span','compact-detail',now.toLocaleDateString([], {day:'numeric',month:'short'})));
@@ -978,9 +978,9 @@
       const drives=(pcMetrics.disks||[]).filter(d=>spec.drive==='all'||d.name===spec.drive);
       if(!drives.length){card.append(el('span','native-offline','Drive unavailable'));return;}
       if(spec.drive==='all'){
-        for(const d of drives.slice(0,2)){const row=el('span','native-disk-row'),top=el('span','native-row-top');top.append(el('span','',d.name.slice(0,2)),el('span','',number(d.percent)+'%'));row.append(top,bar(d.percent),el('span','native-detail',number(d.used_gb)+' / '+number(d.total_gb)+' GB'));card.append(row);}
+        for(const d of drives.slice(0,2)){const row=el('span','native-disk-row'),top=el('span','native-row-top');top.append(el('span','',d.name.replace(/\\$/, '')),el('span','',number(d.percent)+'%'));row.append(top,bar(d.percent),el('span','native-detail',number(d.used_gb)+' / '+number(d.total_gb)+' GB'));card.append(row);}
         if(drives.length>2)card.append(el('span','native-rotation',drives.length+' drives / 2 at a time'));
-      }else{const d=drives[0];card.append(el('span','native-source',d.name.slice(0,2)+' / LOCAL DISK'),el('span','native-value',number(d.percent)+'%'),el('span','native-detail',number(d.used_gb)+' / '+number(d.total_gb)+' GB'),bar(d.percent),el('span','native-detail',number(d.total_gb-d.used_gb)+' GB free'));}
+      }else{const d=drives[0];card.append(el('span','native-source',d.name.replace(/\\$/, '')+' / LOCAL DISK'),el('span','native-value',number(d.percent)+'%'),el('span','native-detail',number(d.used_gb)+' / '+number(d.total_gb)+' GB'),bar(d.percent),el('span','native-detail',number(d.total_gb-d.used_gb)+' GB free'));}
     }else{
       const value=spec.kind==='gpu'?pcMetrics.gpu?.usage:pcMetrics[spec.kind];let detail='PC usage';if(spec.kind==='memory')detail=number(pcMetrics.memory_used_gb)+' / '+number(pcMetrics.memory_total_gb)+' GB';if(spec.kind==='gpu')detail=pcMetrics.gpu?.name||'Sensor unavailable';
       card.append(el('span','native-source',spec.kind.toUpperCase()),el('span','native-value',number(value)+(value==null?'':'%')),el('span','native-detail',detail),bar(value));

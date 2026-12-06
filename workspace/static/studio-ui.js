@@ -52,7 +52,7 @@ window.studioPackageUI=(()=>{
         options.photos(panel,field,value,next=>changed(field.key,next));
         continue;
       }
-      const source=sources[field.key],choices=source==='pc.drives'?[{value:'all',label:'All drives (2 at a time)'},...[...new Set([...(metrics.disks||[]).map(d=>d.name),value].filter(v=>v&&v!=='all'))].map(value=>({value,label:value.slice(0,2)}))]:field.options;
+      const source=sources[field.key],choices=source==='pc.drives'?[{value:'all',label:'All drives (2 at a time)'},...[...new Set([...(metrics.disks||[]).map(d=>d.name),value].filter(v=>v&&v!=='all'))].map(value=>({value,label:value.replace(/\\$/, '')}))]:field.options;
       const wrap=node('label','property-field'+(field.type==='boolean'?' app-setting-toggle':''),field.label),input=node(choices?'select':'input');
       input.id=prefix+'-'+field.key;input.dataset.setting=field.key;if(prefix==='app-setting')input.dataset.appSetting=field.key;
       if(choices){for(const choice of choices)option(input,choice.value,choice.label);input.value=value;}

@@ -37,7 +37,7 @@ before deploying them again.
 
 ## Storage and transport
 
-`data/bambu-connections.json` uses Windows DPAPI bound to the current Windows user.
+`data/bambu-connections.json` uses Windows DPAPI on Windows or authenticated encryption with a per-user Secret Service key on Linux. An unlocked desktop keyring is required on Linux.
 Addresses, serials, access codes and approved certificate pins are encrypted;
 none are stored in layout drafts, exports or backups. The UI receives connection
 metadata without codes or pins. Re-enter connections on a new Windows account.

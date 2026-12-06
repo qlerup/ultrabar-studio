@@ -13,7 +13,7 @@ A community-built desktop companion for UltraBar X / CoreBAR. Independent of the
 
 [Download UltraBar Studio for Windows x64 or Ubuntu 24.04 amd64](https://github.com/qlerup/ultrabar-studio/releases/latest)
 
-The Ubuntu desktop preview is a GTK application. Download the .deb and install it with `sudo apt install ./ultrabar-studio_*_amd64.deb`, then open UltraBar Studio from the app menu. In a VM, use Manual connection if discovery cannot see your LAN. PC actions, tray integration and saved Bambu printer connections currently require Windows. Deploying a profile containing Bambu widgets requires its saved printer connections.
+The Ubuntu desktop preview is a GTK application. Download the .deb and install it with `sudo apt install ./ultrabar-studio_*_amd64.deb`, then open UltraBar Studio from the app menu. In a VM, use Manual connection if discovery cannot see your LAN. Ubuntu supports Bambu and Home Assistant connections through the desktop keyring and reports CPU, memory and mounted-disk usage. Configure integration credentials separately on each computer. Windows-specific PC actions and tray integration still require Windows.
 
 ## Get started
 

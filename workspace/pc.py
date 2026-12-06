@@ -7,6 +7,7 @@ import shutil
 from concurrent.futures import ThreadPoolExecutor
 import socket
 import subprocess
+import sys
 import threading
 import time
 from urllib.parse import urlsplit
@@ -61,6 +62,23 @@ class Metrics:
                             result['disks'].append(dict(name=drive, total_gb=round(disk.total/1024**3, 1), used_gb=round(disk.used/1024**3, 1), percent=round(disk.used/disk.total*100, 1)))
                         except OSError:
                             pass
+            elif sys.platform == 'linux':
+                import psutil
+                memory = psutil.virtual_memory()
+                result.update(cpu=psutil.cpu_percent(interval=0.1), memory=memory.percent,
+                              memory_total_gb=round(memory.total/1024**3, 1),
+                              memory_used_gb=round((memory.total-memory.available)/1024**3, 1))
+                mounts = {'/'}
+                for part in psutil.disk_partitions():
+                    if part.device.startswith('/dev/') and part.fstype not in ('squashfs', 'iso9660'):
+                        mounts.add(part.mountpoint)
+                for mount in sorted(mounts):
+                    try:
+                        disk = psutil.disk_usage(mount)
+                    except OSError:
+                        continue
+                    result['disks'].append(dict(name=mount, total_gb=round(disk.total/1024**3, 1),
+                                                used_gb=round(disk.used/1024**3, 1), percent=disk.percent))
             # NVIDIA telemetry is optional. Unavailable sensors stay unavailable, never zero.
             smi = shutil.which('nvidia-smi')
             if smi:

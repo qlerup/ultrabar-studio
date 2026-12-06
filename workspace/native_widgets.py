@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import re
+from drive_names import valid_drive
 import secrets
 import struct
 import threading
@@ -175,7 +176,7 @@ def specifications(profiles):
             if spec['kind'] == 'clock':
                 if spec.get('hourFormat','24') not in ('12','24') or any(type(spec[k]) is not bool for k in ('showSeconds','showDate') if k in spec):
                     raise EditError('Invalid clock display settings.')
-            if spec['kind'] == 'disk' and (not isinstance(spec.get('drive'), str) or not (spec['drive'] == 'all' or re.fullmatch(r'[A-Z]:\\', spec['drive']))):
+            if spec['kind'] == 'disk' and (not isinstance(spec.get('drive'), str) or not (spec['drive'] == 'all' or valid_drive(spec['drive']))):
                 raise EditError('Choose a drive or All drives for this widget.')
             if not isinstance(spec.get('accent'), str) or not re.fullmatch(r'#[0-9a-fA-F]{6}', spec['accent']):
                 raise EditError('Choose a valid widget accent color.')
@@ -183,7 +184,7 @@ def specifications(profiles):
                 raise EditError('Choose a valid widget text color.')
             if 'drives' in spec:
                 drives = spec['drives']
-                if not isinstance(drives, list) or not 1 <= len(drives) <= 2 or any(not isinstance(d, str) or not re.fullmatch(r'[A-Z]:\\', d) for d in drives) or len(set(drives)) != len(drives):
+                if not isinstance(drives, list) or not 1 <= len(drives) <= 2 or any(not valid_drive(d) for d in drives) or len(set(drives)) != len(drives):
                     raise EditError('Each disk widget can show at most two distinct drives.')
             if spec['kind'] == 'slideshow':
                 from widget_images import slideshow_hashes

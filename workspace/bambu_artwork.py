@@ -4,6 +4,7 @@ import base64
 from functools import lru_cache
 from io import BytesIO
 import os
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -28,12 +29,23 @@ THUMBNAILS = {
 }
 
 
-def installation_dirs():
+def resource_dirs():
+    if sys.platform == 'linux':
+        for directory in os.environ.get('XDG_DATA_DIRS', '/usr/local/share:/usr/share').split(':'):
+            if directory and Path(directory).is_absolute():
+                yield Path(directory) / 'BambuStudio'
+        user_data = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
+        for base in (user_data / 'flatpak', Path('/var/lib/flatpak')):
+            files = base / 'app/com.bambulab.BambuStudio/current/active/files'
+            yield files / 'resources'
+            yield files / 'share/BambuStudio'
+        yield Path('/opt/bambu-studio/resources')
+        return
     for variable in ('ProgramW6432', 'ProgramFiles', 'LOCALAPPDATA'):
         location = os.environ.get(variable)
         if location:
             root = Path(location)
-            yield root / 'Programs' if variable == 'LOCALAPPDATA' else root
+            yield (root / 'Programs' if variable == 'LOCALAPPDATA' else root) / 'Bambu Studio' / 'resources'
 
 
 @lru_cache(maxsize=len(THUMBNAILS))
@@ -42,8 +54,7 @@ def thumbnail(model):
     if asset is None:
         return None
     name, filename = asset
-    for root in installation_dirs():
-        resources = root / 'Bambu Studio' / 'resources'
+    for resources in resource_dirs():
         for path in (resources / 'images' / filename, resources / 'profiles' / 'BBL' / f'Bambu Lab {name}_cover.png'):
             if encoded := encode_thumbnail(path):
                 return encoded
@@ -56,8 +67,8 @@ def local_image(filename):
     import re
     if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_ -]{0,90}\.png', filename):
         return None
-    for root in installation_dirs():
-        path = root / 'Bambu Studio' / 'resources' / 'images' / filename
+    for resources in resource_dirs():
+        path = resources / 'images' / filename
         if encoded := encode_thumbnail(path, scene=True):
             return encoded
     return None

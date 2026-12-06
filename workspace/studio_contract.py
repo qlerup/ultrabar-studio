@@ -2,6 +2,7 @@
 import copy
 import json
 import re
+from drive_names import valid_drive
 from app_settings_contract import validate_schema, validate_value
 
 
@@ -117,8 +118,8 @@ def validate(descriptor, kind):
                 raise ValueError('studio: unsupported choices for '+key+'.')
             if key == 'expandedSlots' and not 2 <= field['min'] <= field['max'] <= 5:
                 raise ValueError('studio: expandedSlots must stay between 2 and 5.')
-            if key == 'drive' and field['default'] != 'all' and not re.fullmatch(r'[A-Z]:\\', field['default']):
-                raise ValueError('studio: drive default must be all or a Windows drive root.')
+            if key == 'drive' and field['default'] != 'all' and not valid_drive(field['default']):
+                raise ValueError('studio: drive default must be all, a Windows drive root or a Linux mount point.')
     if 'soundSettings' in descriptor:
         bindings = descriptor['soundSettings']
         sounds = descriptor.get('sounds', {})
