@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.90 for Windows and Ubuntu
+# UltraBar Studio — 0.52.91 for Windows and Ubuntu
+
+## 0.52.91 update
+
+Windows Setup keeps matching Android platform tools in place when a companion is using ADB.
 
 ## 0.52.90 update
 

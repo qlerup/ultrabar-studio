@@ -1,7 +1,7 @@
 [Setup]
 AppId={{B5CF5A95-A196-49BD-969D-031B243623DB}
 AppName=UltraBar Studio
-AppVersion=0.52.90
+AppVersion=0.52.91
 AppPublisher=UltraBar Studio
 DefaultDirName={localappdata}\Programs\UltraBar Studio
 DefaultGroupName=UltraBar Studio
@@ -10,7 +10,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir=release
-OutputBaseFilename=UltraBarStudio-Setup-0.52.90
+OutputBaseFilename=UltraBarStudio-Setup-0.52.91
 SetupIconFile=assets\studio.ico
 UninstallDisplayIcon={app}\UltraBar Studio.exe
 Compression=lzma2
@@ -26,7 +26,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
-Source: "dist\UltraBar Studio\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\UltraBar Studio\*"; DestDir: "{app}"; Excludes: "_internal\platform-tools\adb.exe,_internal\platform-tools\AdbWinApi.dll,_internal\platform-tools\AdbWinUsbApi.dll,_internal\platform-tools\NOTICE.txt"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\UltraBar Studio\_internal\platform-tools\adb.exe"; DestDir: "{app}\_internal\platform-tools"; Flags: ignoreversion; Check: ToolNeedsInstall('adb.exe', '{#GetSHA256OfFile("dist\UltraBar Studio\_internal\platform-tools\adb.exe")}')
+Source: "dist\UltraBar Studio\_internal\platform-tools\AdbWinApi.dll"; DestDir: "{app}\_internal\platform-tools"; Flags: ignoreversion; Check: ToolNeedsInstall('AdbWinApi.dll', '{#GetSHA256OfFile("dist\UltraBar Studio\_internal\platform-tools\AdbWinApi.dll")}')
+Source: "dist\UltraBar Studio\_internal\platform-tools\AdbWinUsbApi.dll"; DestDir: "{app}\_internal\platform-tools"; Flags: ignoreversion; Check: ToolNeedsInstall('AdbWinUsbApi.dll', '{#GetSHA256OfFile("dist\UltraBar Studio\_internal\platform-tools\AdbWinUsbApi.dll")}')
+Source: "dist\UltraBar Studio\_internal\platform-tools\NOTICE.txt"; DestDir: "{app}\_internal\platform-tools"; Flags: ignoreversion; Check: ToolNeedsInstall('NOTICE.txt', '{#GetSHA256OfFile("dist\UltraBar Studio\_internal\platform-tools\NOTICE.txt")}')
 
 [Icons]
 Name: "{group}\UltraBar Studio"; Filename: "{app}\UltraBar Studio.exe"
@@ -51,6 +55,15 @@ begin
 end;
 
 
+function ToolNeedsInstall(Name, ExpectedHash: String): Boolean;
+var Target: String;
+begin
+  Target := ExpandConstant('{app}\_internal\platform-tools\') + Name;
+  Result := not FileExists(Target);
+  if not Result then
+    Result := CompareText(GetSHA256OfFile(Target), ExpectedHash) <> 0;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var Code: Integer;
     AdbPath, Command: String;
@@ -58,6 +71,9 @@ begin
   if CurStep <> ssInstall then Exit;
   AdbPath := ExpandConstant('{app}\_internal\platform-tools\adb.exe');
   if not FileExists(AdbPath) then Exit;
+  if not ToolNeedsInstall('adb.exe', '{#GetSHA256OfFile("dist\UltraBar Studio\_internal\platform-tools\adb.exe")}') and
+      not ToolNeedsInstall('AdbWinApi.dll', '{#GetSHA256OfFile("dist\UltraBar Studio\_internal\platform-tools\AdbWinApi.dll")}') and
+      not ToolNeedsInstall('AdbWinUsbApi.dll', '{#GetSHA256OfFile("dist\UltraBar Studio\_internal\platform-tools\AdbWinUsbApi.dll")}') then Exit;
   { Stop only ADB from this installation after Restart Manager closes Studio. }
   StringChangeEx(AdbPath, #39, #39#39, True);
   Command := '$target = ' + #39 + AdbPath + #39 + '; ' +
