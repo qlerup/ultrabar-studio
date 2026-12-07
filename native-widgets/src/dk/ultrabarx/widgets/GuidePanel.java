@@ -102,7 +102,7 @@ final class GuidePanel {
         final ArrayDeque<String> stack = new ArrayDeque<>();
         Pages(Context c,GuidePanel guide,Runnable close) {
             super(c);this.guide=guide;this.close=close;
-            setOrientation(VERTICAL);setPadding(24,12,24,12);show("home");
+            setOrientation(HORIZONTAL);show("home");
         }
         void back() { if (stack.size()<=1) close.run(); else {stack.pop();render();} }
         private void show(String id) { if (stack.size()<12 && guide.pages.optJSONObject(id)!=null) {stack.push(id);render();} }
@@ -113,6 +113,9 @@ final class GuidePanel {
         private void render() {
             removeAllViews();
             JSONObject page=guide.pages.optJSONObject(stack.peek());
+            LinearLayout content=new LinearLayout(getContext());
+            content.setOrientation(VERTICAL);content.setPadding(24,12,24,12);
+            addView(content,new LayoutParams(0,-1,1));
             LinearLayout header=new LinearLayout(getContext());header.setGravity(Gravity.CENTER_VERTICAL);
             if(stack.size()>1) {
                 TextView back=label("‹  Back",18,0xffb5f2d5,true);back.setGravity(Gravity.CENTER);
@@ -120,7 +123,7 @@ final class GuidePanel {
             }
             header.addView(label(page.optString("title"),27,Color.WHITE,true),new LayoutParams(0,-2,1));
             TextView fold=label("Fold ▾",18,0xffb5f2d5,true);fold.setGravity(Gravity.CENTER);
-            fold.setOnClickListener(v->close.run());header.addView(fold,92,42);addView(header);
+            fold.setOnClickListener(v->close.run());header.addView(fold,92,42);content.addView(header);
             HorizontalScrollView scroll=new HorizontalScrollView(getContext());scroll.setFillViewport(true);
             LinearLayout row=new LinearLayout(getContext());row.setGravity(Gravity.CENTER_VERTICAL);scroll.addView(row);
             JSONArray cards=page.optJSONArray("cards");
@@ -134,19 +137,17 @@ final class GuidePanel {
                 if(guide.pages.has(next)) {card.setFocusable(true);card.setOnClickListener(v->show(next));}
                 LayoutParams lp=new LayoutParams(-2,-1);lp.setMargins(0,6,12,6);card.setMinimumWidth(180);row.addView(card,lp);
             }
-            LinearLayout body = new LinearLayout(getContext());
-            body.addView(scroll,new LayoutParams(0,-1,1));
+            content.addView(scroll,new LayoutParams(-1,0,1));
             JSONArray pin = page.optJSONArray("pin");
             if (guide.atlas != null && pin != null && pin.length()==2) {
                 double x=pin.optDouble(0), y=pin.optDouble(1);
                 if (x>=0 && x<=1 && y>=0 && y<=1) {
                     GuideMap map=new GuideMap(getContext(),guide.atlas,(float)x,(float)y);
                     map.setContentDescription("Zoom map: "+page.optString("title"));
-                    body.addView(map,new LayoutParams(-2,-1));
+                    addView(map,new LayoutParams(-2,-1));
                 }
             }
-            addView(body,new LayoutParams(-1,0,1));
-            if(page.has("note")) addView(label(page.optString("note"),16,0xffc5d6cd,false));
+            if(page.has("note")) content.addView(label(page.optString("note"),16,0xffc5d6cd,false));
         }
     }
 }

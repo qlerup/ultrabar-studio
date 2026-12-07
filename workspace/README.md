@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.89 for Windows and Ubuntu
+# UltraBar Studio — 0.52.90 for Windows and Ubuntu
+
+## 0.52.90 update
+
+Guide maps use the full panel height. Tap a map to widen it and follow a slower zoom to the selected location.
 
 ## 0.52.89 update
 

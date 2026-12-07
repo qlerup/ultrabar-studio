@@ -14,28 +14,33 @@ final class GuideMap extends View {
     private final Paint pin = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final ValueAnimator zoom = ValueAnimator.ofFloat(0f,1f);
     private float progress;
+    private float expansion, initialExpansion;
 
     GuideMap(Context context, Drawable atlas, float x, float y) {
         super(context);
         this.atlas=atlas; this.x=x; this.y=y;
-        zoom.setDuration(3200);
+        zoom.setDuration(6400);
         zoom.addUpdateListener(animation -> {
             progress=(float)animation.getAnimatedValue();
+            float next=initialExpansion+(1-initialExpansion)*Math.min(1,animation.getCurrentPlayTime()/650f);
+            if(next!=expansion){expansion=next;requestLayout();}
             invalidate();
         });
         setFocusable(true);
-        setOnClickListener(v -> { zoom.cancel(); zoom.start(); });
+        setOnClickListener(v -> { zoom.cancel(); initialExpansion=expansion; zoom.start(); });
     }
 
     @Override protected void onMeasure(int widthSpec,int heightSpec) {
-        int side=Math.min(MeasureSpec.getSize(widthSpec),MeasureSpec.getSize(heightSpec));
-        setMeasuredDimension(side,side);
+        int height=MeasureSpec.getSize(heightSpec);
+        int available=MeasureSpec.getSize(widthSpec);
+        setMeasuredDimension(Math.min(Math.round(height*(1+expansion)), available*2/3),height);
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        float side=Math.min(getWidth(),getHeight()), extent=side*(1+3*progress);
-        float left=Math.max(side-extent,Math.min(0,progress*side/2-x*(extent-side+progress*side)));
-        float top=Math.max(side-extent,Math.min(0,progress*side/2-y*(extent-side+progress*side)));
+        float width=getWidth(), height=getHeight();
+        float extent=Math.max(width,height*(1+3*progress));
+        float left=Math.max(width-extent,Math.min(0,(1-progress)*(width-extent)/2+progress*(width/2-x*extent)));
+        float top=Math.max(height-extent,Math.min(0,(1-progress)*(height-extent)/2+progress*(height/2-y*extent)));
         atlas.setBounds(Math.round(left),Math.round(top),Math.round(left+extent),Math.round(top+extent));
         atlas.draw(canvas);
         float px=left+x*extent, py=top+y*extent;
