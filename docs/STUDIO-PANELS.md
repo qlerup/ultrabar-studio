@@ -107,3 +107,7 @@ The optional `studio.sounds` object maps event names to arrays of [frequencyHz, 
 ### Model-specific card images
 
 Studio 0.52.24+ applies named image overrides from the selected presentation preset to both the preview and the Core card. A preset can declare `"images": {"printer": {"large": [153, 4, 98, 132], "asset": "printer_thumbnail_N10_png.png"}}`. The key matches an image element's `value` in the card layout. Optional `large` and `small` rectangles use the respective card's pixel coordinates. A rectangle scales a source image proportionally to fit. The optional `asset` selects a plain PNG filename from the installed integration's local image library. The Bambu integration reads its local Bambu Studio image library and retains its existing fallback when that library is unavailable.
+
+## Guide panel artwork in Studio 0.52.88
+
+Panel API 1 optionally accepts Android drawable names in `activeArtwork` and `mapArtwork`. The app icon is the idle artwork. A page may supply `pin: [x, y]` with normalized coordinates measured from the top left of the square map. Tap the map to replay the zoom.

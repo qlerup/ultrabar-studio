@@ -26,6 +26,8 @@ final class GuidePanel {
     private static final Map<String, GuidePanel> cache = new ConcurrentHashMap<>();
     private final JSONObject pages;
     private final Drawable artwork;
+    private Drawable activeArtwork;
+    private Drawable atlas;
     private final Context host;
     private final String pkg;
     private volatile long activeUntil;
@@ -40,7 +42,7 @@ final class GuidePanel {
         if (pkg.isEmpty()) return null;
         GuidePanel result = cache.get(pkg);
         if (result == null) {
-            JSONObject pages = null; Drawable art = null;
+            JSONObject pages = null; Drawable art = null, active = null, map = null;
             try {
                 PackageManager pm = context.getPackageManager();
                 ApplicationInfo info = pm.getApplicationInfo(pkg, PackageManager.GET_META_DATA);
@@ -56,15 +58,24 @@ final class GuidePanel {
                         JSONObject data = new JSONObject(out.toString("UTF-8"));
                         if (data.getInt("api")==1 && data.getJSONObject("pages").has("home")) {
                             art = pm.getApplicationIcon(info);
+                            active = resource(app,data.optString("activeArtwork"));
+                            map = resource(app,data.optString("mapArtwork"));
                             pages = data.getJSONObject("pages");
                         }
                     }
                 }
             } catch (Exception e) { android.util.Log.w("StudioGuide","Unavailable panel: "+pkg,e); }
             result = new GuidePanel(context.getApplicationContext(),pkg,pages,art);
+            result.activeArtwork = active;
+            result.atlas = map;
             cache.put(pkg,result);
         }
         return result.pages == null ? null : result;
+    }
+    private static Drawable resource(Context app, String name) {
+        if (!name.matches("[a-z][a-z0-9_]{0,63}")) return null;
+        int id = app.getResources().getIdentifier(name, "drawable", app.getPackageName());
+        return id == 0 ? null : app.getDrawable(id);
     }
     static void poll() {
         for (GuidePanel item : cache.values()) {
@@ -77,7 +88,8 @@ final class GuidePanel {
         }
     }
     void draw(Canvas c,int w,int h) {
-        artwork.setBounds(0,0,w,h); artwork.draw(c);
+        Drawable tile = SystemClock.elapsedRealtime() < activeUntil && activeArtwork != null ? activeArtwork : artwork;
+        tile.setBounds(0,0,w,h); tile.draw(c);
         if (SystemClock.elapsedRealtime() >= activeUntil) return;
         paint.setColor(0xe6172823); c.drawRoundRect(w*.20f, h*.08f,w*.80f,h*.23f,15,15,paint);
         paint.setColor(0xffc2ffdb);paint.setTextSize(h*.065f);
@@ -122,7 +134,18 @@ final class GuidePanel {
                 if(guide.pages.has(next)) {card.setFocusable(true);card.setOnClickListener(v->show(next));}
                 LayoutParams lp=new LayoutParams(-2,-1);lp.setMargins(0,6,12,6);card.setMinimumWidth(180);row.addView(card,lp);
             }
-            addView(scroll,new LayoutParams(-1,0,1));
+            LinearLayout body = new LinearLayout(getContext());
+            body.addView(scroll,new LayoutParams(0,-1,1));
+            JSONArray pin = page.optJSONArray("pin");
+            if (guide.atlas != null && pin != null && pin.length()==2) {
+                double x=pin.optDouble(0), y=pin.optDouble(1);
+                if (x>=0 && x<=1 && y>=0 && y<=1) {
+                    GuideMap map=new GuideMap(getContext(),guide.atlas,(float)x,(float)y);
+                    map.setContentDescription("Zoom map: "+page.optString("title"));
+                    body.addView(map,new LayoutParams(-2,-1));
+                }
+            }
+            addView(body,new LayoutParams(-1,0,1));
             if(page.has("note")) addView(label(page.optString("note"),16,0xffc5d6cd,false));
         }
     }

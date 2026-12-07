@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.87 for Windows and Ubuntu
+# UltraBar Studio — 0.52.88 for Windows and Ubuntu
+
+## 0.52.88 update
+
+Guide widgets can show session artwork and a square location map. Tap the map to zoom from the overview to the selected location. Deploy the updated widget runtime to Core.
 
 ## 0.52.87 update
 
