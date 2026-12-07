@@ -12,6 +12,25 @@ class AppSettingsTests(unittest.TestCase):
         self.record=dict(type='corebar-app',name='Test settings',android=dict(packageId=self.package),settings=self.schema)
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.context=SimpleNamespace(DATA_DIR=Path(self.temp.name),store=SimpleNamespace(records=lambda:{'app':self.record}),connection=dict(target='192.168.1.20:5555'))
+    def test_legacy_flip_clock_draft_matches_installed_schema(self):
+        package = 'dk.qlerup.flipclock'
+        self.record['android']['packageId'] = package
+        theme = dict(key='theme', label='Theme', type='choice', default='GRAPHITE',
+                     options=[dict(value=v,label=v) for v in ('GRAPHITE','CHRISTMAS_24','CHRISTMAS_25','CHRISTMAS_PLAIN')])
+        self.record['settings'] = dict(api=1,fields=[theme,dict(key='showDate',label='Date',type='boolean',default=True)])
+        for old, expected in [('CHRISTMAS','CHRISTMAS_24'),('GRAPHITE','GRAPHITE')]:
+            values = {package: dict(theme=old,christmasDay='24',showDate=False)}
+            result = app_settings.validate_all(self.context,values)[package]
+            self.assertEqual(result,dict(theme=expected,showDate=False))
+            self.assertIn('christmasDay',values[package])
+        values = {package: dict(theme='CHRISTMAS',christmasDay='25')}
+        self.assertEqual(app_settings.validate_all(self.context,values)[package]['theme'],'CHRISTMAS_25')
+        values[package]['unrecognized'] = True
+        with self.assertRaises(editor.EditError):
+            app_settings.validate_all(self.context,values)
+        theme['options'] = [dict(value=v,label=v) for v in ('GRAPHITE','CHRISTMAS')]
+        self.assertEqual(app_settings.migrate_saved_settings(self.context,values),values)
+
     def test_background_settings_upgrade_preserves_core_and_draft_values(self):
         background = dict(id=self.package, settings={'launch': True})
         draft = dict(profiles=[], background_apps=[background])

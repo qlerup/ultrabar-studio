@@ -12,11 +12,31 @@ def definitions(server):
     return {p['android']['packageId']:dict(name=p['name'],schema=p['settings']) for p in server.store.records().values() if p.get('type')=='corebar-app' and p.get('settings')}
 
 
+def migrate_saved_settings(server, values):
+    """Translate the legacy desktop draft only when the installed schema supports it."""
+    package = 'dk.qlerup.flipclock'
+    previous = values.get(package) if isinstance(values, dict) else None
+    if not isinstance(previous, dict) or ('christmasDay' not in previous and previous.get('theme') != 'CHRISTMAS'):
+        return values
+    fields = {f['key']: f for f in definitions(server).get(package, {}).get('schema', {}).get('fields', [])}
+    choices = {option['value'] for option in fields.get('theme', {}).get('options', [])}
+    if 'christmasDay' in fields or not {'CHRISTMAS_24', 'CHRISTMAS_25'} <= choices:
+        return values
+    day = previous.get('christmasDay', '24')
+    if day not in ('24', '25'):
+        return values
+    migrated = previous.copy()
+    migrated.pop('christmasDay', None)
+    if migrated.get('theme') == 'CHRISTMAS':
+        migrated['theme'] = 'CHRISTMAS_' + day
+    return {**values, package: migrated}
+
+
 def validate_all(server,values):
     from editor import EditError
     if not isinstance(values,dict) or len(values)>64:raise EditError('Invalid app settings collection.')
     schemas=definitions(server);result={}
-    for package,settings in values.items():
+    for package,settings in migrate_saved_settings(server,values).items():
         if package not in schemas:raise EditError('App settings package is no longer in the library. Reinstall it, or use Draft & recovery tools to forget its draft settings before saving or deploying.')
         try:result[package]=validate_values(schemas[package]['schema'],settings)
         except ValueError as exc:raise EditError(schemas[package]['name']+': '+str(exc)) from exc
@@ -78,7 +98,7 @@ def deployment_values(server, draft, only_packages=None):
             continue
         # Older drafts kept app fields on the background placement. The package
         # declares which fields belong to it, including any newly added defaults.
-        placement = app.get('settings', {})
+        placement = migrate_saved_settings(server, {package: app.get('settings', {})})[package]
         inherited = {field['key']: placement[field['key']] for field in schemas[package]['schema']['fields']
                      if field['key'] != 'launch' and field['key'] in placement}
         selected = {**inherited, **values.get(package, {})}

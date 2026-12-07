@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.88 for Windows and Ubuntu
+# UltraBar Studio — 0.52.89 for Windows and Ubuntu
+
+## 0.52.89 update
+
+Studio upgrades saved Flip Clock HD Christmas settings when opening an older draft. If another window saves a newer revision, the editor can load it and asks before discarding unsaved edits.
 
 ## 0.52.88 update
 

@@ -210,7 +210,7 @@ def saved_vivo(server,device):
 
 
 def saved_app_settings(server,device):
-    try:return json.loads(settings_path(server,device).read_text(encoding='utf-8'))
+    try:return app_settings.migrate_saved_settings(server,json.loads(settings_path(server,device).read_text(encoding='utf-8')))
     except FileNotFoundError:return {}
     except (OSError,ValueError) as exc:raise EditError('Saved app settings could not be read. Existing data was preserved.') from exc
 
@@ -271,6 +271,7 @@ def load_draft(server, snapshot):
         if 'compact_profiles' not in draft:
             draft['compact_profiles'] = saved_compact_profiles(server, snapshot)
         server.store.migrate_bambu_draft(draft)
+        draft['app_settings'] = app_settings.migrate_saved_settings(server, draft['app_settings'])
         migrate_knob_turns(draft['profiles'])
         return draft
     draft = fresh_draft(snapshot)
@@ -577,7 +578,7 @@ def register_editor(server):
             snapshot = current()
             draft = load_draft(server, snapshot)
             if body.get('device_id') != snapshot['device_id'] or body.get('revision') != draft['revision']:
-                return jsonify(error='The device or draft changed. Reopen the editor before saving.'), 409
+                return jsonify(code='draft_changed', error='The device or draft changed. Reopen the editor before saving.'), 409
             profiles = body.get('profiles')
             base = draft.get('restored_validation_profiles', draft['base_profiles'])
             removals = body.get('removed_profile_ids', [])
@@ -900,7 +901,7 @@ def register_editor(server):
             # saved rollback as the trusted editing baseline for this draft.
             restored['restored_validation_profiles'] = deepcopy(restored['profiles'])
             restored['background_apps']=previous.get('background_apps',[])
-            restored['app_settings']=previous.get('app_settings',{})
+            restored['app_settings']=app_settings.migrate_saved_settings(server,previous.get('app_settings',{}))
             restored['vivo_screens']=previous.get('vivo_screens',{})
             restored['compact_profiles']=validate_compact_profiles(previous.get('compact_profiles', {}), restored['profiles'])
             validate_background(restored['background_apps'])

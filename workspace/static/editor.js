@@ -40,17 +40,17 @@
   function checkpoint(){history.push(clone({profiles:draft.profiles,background_apps:draft.background_apps||[],app_settings:draft.app_settings||{},vivo_screens:draft.vivo_screens||{},compact_profiles:draft.compact_profiles||{}}));if(history.length>30)history.shift();dirty=true;updateControls();}
   function change(fn,refresh=true){if(working||!draft)return;checkpoint();fn();if(refresh)renderEditor();}
   function showMode(next){if(actionSaving)return;if(next!=='layout'&&isFolderPage(current())){let root=current();while(isFolderPage(root))root=draft.profiles.find(p=>p.id===nativeSpec(root.homeData.find(w=>nativeSpec(w)?.kind==='folderBack')).target);selectEditorProfile(draft.profiles.indexOf(root));}mode=next;for(const m of ['layout','actions','pc']){$(m+'-editor').hidden=m!==mode;$('mode-'+m).setAttribute('aria-pressed',m===mode);}if(mode==='pc')refreshPc();if(mode==='actions'){renderModules();requestAnimationFrame(()=>centerHardware($('action-devices')));}}
-  async function openEditor(){
+  async function openEditor(refresh=false){
     if(!snapshot||busy||working)return;
     window.studioStore?.leave();
     document.body.classList.add('editing');$('nav-editor').classList.add('nav-active');$('nav-overview').classList.remove('nav-active');
     $('overview-content').hidden=true;$('editor-content').hidden=false;
     $('nav-editor').setAttribute('aria-pressed','true');$('nav-overview').setAttribute('aria-pressed','false');
-    if(draft?.device_id===snapshot.device_id){renderEditor();loadStorePresets();return;}
+    if((dirty || !refresh) && draft?.device_id===snapshot.device_id){renderEditor();loadStorePresets();return;}
     working=true;updateControls();const generation=++editorGeneration;
     try{
       const data=await (await api('/api/editor')).json();
-      if(generation!==editorGeneration)return;
+      if(generation!==editorGeneration || dirty && draft?.device_id===data.draft.device_id)return;
       draft=data.draft;dirty=false;history=[];profileIndex=Math.min(selectedProfile,draft.profiles.length-1);widgetIndex=0;
       coreConflictHash=data.core_profile_hash??null;
       message(data.conflict?'Core settings have changed. You can review and replace them when you deploy.':'Changes stay in your draft until you deploy.',data.conflict);
@@ -1705,7 +1705,25 @@
     box.append(el('p','action-drop-hint',actions.length||pending!==null?'Drop here to add to the end':'Drop the first action here'));
   }
   dropzone($('action-sequence'),data=>dropAction(data,inputScene()?.actions?.length||0));
-  async function save(profiles=draft.profiles,extra={}){const response=await (await api('/api/editor/draft',{method:'POST',body:JSON.stringify({device_id:draft.device_id,revision:draft.revision,profiles,background_apps:draft.background_apps||[],app_settings:draft.app_settings||{},vivo_screens:draft.vivo_screens||{},compact_profiles:draft.compact_profiles||{},...extra})})).json();draft=response.draft;dirty=false;updateControls();}
+  async function save(profiles=draft.profiles,extra={}) {
+    const body={device_id:draft.device_id,revision:draft.revision,profiles,background_apps:draft.background_apps||[],
+      app_settings:draft.app_settings||{},vivo_screens:draft.vivo_screens||{},compact_profiles:draft.compact_profiles||{},...extra};
+    try {
+      const result=await (await api('/api/editor/draft',{method:'POST',body:JSON.stringify(body)})).json();
+      draft=result.draft;dirty=false;updateControls();
+    } catch(error) {
+      if(error.code!=='draft_changed')throw error;
+      const saved=await (await api('/api/editor')).json();
+      if(saved.draft.device_id!==body.device_id)throw new Error('The connected Core changed. Reconnect to the original Core to continue.');
+      if((dirty || profiles!==draft.profiles || Object.keys(extra).length) &&
+          !confirm('A newer draft was saved. Load it and discard your unsaved edits? Cancel to keep your edits and export a copy.'))
+        throw new Error('Your edits are still open. Download a copy under Draft & recovery tools before loading the saved draft.');
+      draft=saved.draft;dirty=false;history=[];coreConflictHash=saved.core_profile_hash??null;
+      profileIndex=Math.min(profileIndex,draft.profiles.length-1);
+      widgetIndex=0;renderEditor();updateControls();
+      throw new Error('The newer draft is now open. Review it and retry your action.');
+    }
+  }
   async function operation(fn){if(working||!draft)return;working=true;busy=true;controls();updateControls();try{await fn();}catch(error){message(error.message,true);}finally{working=false;busy=false;controls();updateControls();}}
   function readPc(){
     if(!pcRequest)pcRequest=api('/api/pc').then(response=>response.json()).finally(()=>{pcRequest=null;});
@@ -1853,7 +1871,7 @@
     }catch(error){$('profiles-message').textContent=error.message;}
     finally{lockManager(false);}
   };
-  $('nav-editor').onclick=openEditor;$('nav-overview').onclick=overview;
+  $('nav-editor').onclick=()=>openEditor(true);$('nav-overview').onclick=overview;
   for(const m of ['layout','actions','pc'])$('mode-'+m).onclick=()=>showMode(m);
   $('library-search').oninput=renderLibrary;
   function selectEditorProfile(index){

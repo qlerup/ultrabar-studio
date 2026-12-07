@@ -21,5 +21,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Linux package build failed.' }
 & $studioPython make_update_feed.py
 if ($LASTEXITCODE -ne 0) { throw 'Update feed build failed.' }
-Get-FileHash 'release/UltraBarStudio-Setup-0.52.88.exe' -Algorithm SHA256
+Get-FileHash 'release/UltraBarStudio-Setup-0.52.89.exe' -Algorithm SHA256
 

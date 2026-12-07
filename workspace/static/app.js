@@ -16,7 +16,7 @@ function el(tag, className, text) { const node=document.createElement(tag); if(c
 function notice(text, error=false) { $('notice').textContent=text; $('connection-notice').textContent=text; $('connection-notice').classList.toggle('error',error); $('notice').classList.toggle('error',error); $('setup-error-help').hidden=!error; }
 async function api(path, options={}) {
   const response=await fetch(path,{...options,headers:{'X-Studio-Token':token,...(options.body instanceof FormData?{}:{'Content-Type':'application/json'})},signal:options.signal===null?undefined:AbortSignal.timeout(65000)});
-  if(!response.ok) {const data=await response.json().catch(()=>({}));throw new Error(data.error || 'The request could not be completed.');}
+  if(!response.ok) {const data=await response.json().catch(()=>({}));throw Object.assign(new Error(data.error || 'The request could not be completed.'), {code:data.code});}
   return response;
 }
 function controls() { $('connect').disabled=busy||layoutSaving||corePairing;$('discovery-connect').disabled=busy||layoutSaving||corePairing||!selectedDiscoveryTarget; $('refresh').disabled=busy||layoutSaving||corePairing||!snapshot; $('preview-refresh').disabled=busy||screenPolling||cubeLoading||!snapshot; $('backup').disabled=busy||!snapshot; $('connection-pair').hidden=!coreConnected; $('connection-pair').disabled=busy||corePairing; }
