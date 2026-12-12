@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.91 for Windows and Ubuntu
+# UltraBar Studio — 0.52.92 for Windows and Ubuntu
+
+## 0.52.92 update
+
+Live widget API 1 lets signed Core apps supply live data and their own layouts. Set up a connection in Studio on Windows or Ubuntu and deploy the widget to Core. Developers can [build a live widget](https://github.com/qlerup/ultrabar-studio/blob/main/docs/LIVE-WIDGETS.md) without a service-specific Studio update.
 
 ## 0.52.91 update
 

@@ -241,6 +241,8 @@ def widget_package(raw):
 
 
 def require_widget_version(widgets,manifest):
+    if any('live' in w.get('studio', {}) for w in widgets):
+        raise StoreError('Live widgets require a signed companion APK.')
     if studio_contract.requires_card_text_alignment(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,61):
         raise StoreError('Card text alignment requires Studio 0.52.61+.')
     if any(w.get('kind') == 'slideshow' for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,84):
@@ -831,6 +833,12 @@ def register_store(server):
         if not layout or body['size'] not in layout:raise StoreError('Install a package with the requested layout.')
         studio_contract.apply_installed_settings({'preview':spec},records)
         stamp=time.time()
+        import live_widgets
+        match=live_widgets.binding(records,spec)
+        if match:
+            device=(server.connection.get('snapshot') or {}).get('device_id')
+            spec['_live']=server.live_widgets.sample(match,spec,device)
+            return jsonify(widget_scene.make(layout,body['size'],spec,{},{},str(body.get('title',''))[:100],stamp))
         if spec.get('kind')=='homeassistant':
             server.ha_bridge.attach({'preview':spec})
             return jsonify(widget_scene.make(layout,body['size'],spec,{},{},str(body.get('title',''))[:100],stamp))

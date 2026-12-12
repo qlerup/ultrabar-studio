@@ -62,10 +62,23 @@ def requires_notification_runtime(widgets):
 
 
 def validate(descriptor, kind):
-    if not isinstance(descriptor, dict) or set(descriptor)-{'api', 'settings', 'help', 'connection', 'sources', 'presentation', 'layout','sounds','notifications','soundSettings'} or type(descriptor.get('api')) is not int or descriptor['api'] not in (1, 2):
+    if not isinstance(descriptor, dict) or set(descriptor)-{'api', 'settings', 'help', 'connection', 'sources', 'presentation', 'layout','sounds','notifications','soundSettings','live'} or type(descriptor.get('api')) is not int or descriptor['api'] not in (1, 2):
         raise ValueError('studio: use declarative panel API 1; code and custom transports are unsupported.')
     if not {'settings', 'connection'} & set(descriptor) and not (descriptor['api']==2 and 'layout' in descriptor):
         raise ValueError('studio: declare settings or a connection panel.')
+    if 'live' in descriptor:
+        live = descriptor['live']
+        if (kind != 'scene' or descriptor['api'] != 2 or 'layout' not in descriptor
+                or not isinstance(live, dict) or set(live) - {'api','interval','secretLabel','expandedSlots','pageSeconds'}
+                or type(live.get('api')) is not int or live['api'] != 1):
+            raise ValueError('Live API 1 requires a bundled scene layout.')
+        for key, default, low, high in [('interval', None, 30, 3600), ('expandedSlots', 3, 2, 5), ('pageSeconds', 10, 3, 120)]:
+            v = live.get(key, default)
+            if type(v) is not int or not low <= v <= high:
+                raise ValueError('Invalid live widget ' + key)
+        label = live.get('secretLabel', 'Secret')
+        if not isinstance(label, str) or not 1 <= len(label.strip()) <= 80 or not label.isprintable():
+            raise ValueError('Invalid connection label.')
     if 'layout' in descriptor:
         if descriptor['api'] != 2:raise ValueError('Widget layouts require panel API 2.')
         from scene_contract import validate as validate_layout
@@ -254,6 +267,8 @@ def apply_installed_settings(specs, records):
         panel = template.get('studio', {})
         if panel.get('api') != 2:
             continue
+        if 'live' in panel:
+            spec['expandedSlots'] = panel['live'].get('expandedSlots', 3)
         renderer_fields = SETTINGS.get(template['kind'], {})
         saved = spec.get('packageSettings', {})
         if not isinstance(saved, dict):

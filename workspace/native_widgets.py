@@ -210,6 +210,7 @@ def specifications(profiles):
                         raise EditError('Invalid folder return card.')
                     back_links[page_id] = target
             effective.pop('_scene', None)
+            effective.pop('_live', None)
             effective['_cardTitle'] = widget.get('name', '')
             if key in result and result[key] != effective:
                 raise EditError('Widgets with the same ID must use the same hardware source across profiles.')
@@ -246,6 +247,7 @@ class NativeWidgets:
         self.presentations = {}
         self.layouts = {}
         self.alert_panels = {}
+        self.live_bindings = {}
 
     def printer_action(self, event):
         # Transient events only: no file queue, retry or command replay on reconnect.
@@ -333,6 +335,9 @@ class NativeWidgets:
             self.compact_profiles = compact_profiles or {}
             self.presentations = presentations
             self.layouts = layouts
+            import live_widgets
+            self.live_bindings = {k: match for k, s in specs.items()
+                                  if (match := live_widgets.binding(records, s))}
             self.alert_panels = alert_panels
             self.server.bambu.configure(specs)
             if not specs and not compact_profiles:
@@ -382,6 +387,7 @@ class NativeWidgets:
                 try:
                     with self.lock:
                         specs, presentations, layouts, alert_panels = self.specs, self.presentations, self.layouts, self.alert_panels
+                        live_bindings = self.live_bindings
                     options = alert_options(specs)
                     pending_alerts.extend(self.server.bambu.take_alerts(options))
                     now = time.monotonic()
@@ -490,11 +496,14 @@ class NativeWidgets:
                         spec=widgets[key]
                         title=spec.get('_cardTitle','')
                         stamp=time.time()
+                        if key in live_bindings:
+                            spec['_live'] = self.server.live_widgets.sample(live_bindings[key], spec, self.device_id, target)
                         spec['_scene']=widget_scene.frames(spec,layout,metrics,printers,title,stamp)
                         if key in preview_ids and 'large' in layout:
                             mini = dict(spec, haCustomTitle=True, hideDisplayName=True)
                             spec['_scene']['folderPreview'] = widget_scene.make(layout, 'large', mini, metrics,
                                 printers.get(spec.get('printerId'), {}), '', stamp)
+                        spec.pop('_live', None)
                         if spec.get('kind')!='clock':
                             offline={'name':printers.get(spec.get('printerId'),{}).get('name') or title,'connection':'Offline'}
                             offline['model']=printers.get(spec.get('printerId'),{}).get('model','')

@@ -62,6 +62,8 @@ def percent(value):
 def readings(spec,metrics,printer,title,now,small):
     kind=spec.get('kind')
     out=dict(title=title)
+    if kind=='scene':
+        out['live']=spec.get('_live', {'status':'offline'})
     if kind=='homeassistant':
         row=spec.get('haState') or {}
         attrs=row.get('attributes') or {}

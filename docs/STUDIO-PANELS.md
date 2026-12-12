@@ -1,5 +1,7 @@
 # App-owned Studio panels (API 1)
 
+For signed apps that supply live data to their own widgets, see [Live widget API 1](LIVE-WIDGETS.md). Studio 0.52.92+ supports per-card settings, protected connections and expandable layouts on Windows and Ubuntu.
+
 Requires Studio 0.49.0. A native widget may declare a `studio` object in its
 reviewed `widget.json`. The app package owns its labels, help, field order,
 defaults and supported options. Studio renders the descriptor with shared controls.

@@ -603,6 +603,7 @@
         },fieldOptions);
       }else window.studioPackageUI.fields(panel,descriptor.settings,spec,update,fieldOptions);
     }
+    if(descriptor.live)liveConnection(panel,spec,descriptor.live);
     if(descriptor.help)panel.append(el('p','muted',descriptor.help));
   }
   function renderBackgroundProperties(panel){
@@ -1204,6 +1205,29 @@
   dropzone($('core-canvas'),data=>{if(data.kind==='widget-new')addWidget(data.widget);if(data.kind==='widget-move')moveWidget(data.index,current().homeData.length);});
   function field(label,value,onchange,type='text'){const wrap=el('label','property-field',label),input=el('input');input.type=type;input.value=value;input.onchange=()=>onchange(input.value);wrap.append(input);return wrap;}
   function button(text,fn,cls=''){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b;}
+  function liveConnection(panel,spec,live){
+    if(!live.secretLabel)return;
+    const label=el('label','property-field',live.secretLabel),input=el('input');
+    input.type='password';input.autocomplete='new-password';label.append(input);
+    const status=el('small','muted','Checking connection…');
+    const saveSecret=button('Save connection',()=>update({secret:input.value}));
+    const forget=button('Forget connection',()=>update({remove:true}),'danger-quiet');
+    const destination=el('p','muted','Shared by this widget on this Core. Only enter a secret you trust '+spec.companionApp+' to receive.');
+    const identity={device:draft.device_id,packageId:spec.packageId,widgetKey:spec.widgetKey,companionApp:spec.companionApp,kind:spec.kind};
+    panel.append(label,destination,saveSecret,forget,status);
+    async function update(fields={}){
+      saveSecret.disabled=forget.disabled=true;
+      input.value='';
+      try{
+        const result=await(await api('/api/live-widgets/connection',{method:'POST',body:JSON.stringify({...identity,...fields})})).json();
+        forget.hidden=!result.saved;
+        status.textContent=result.saved?'Saved on this computer. The app checks the connection on Core after Deploy.':'No saved connection.';
+        if(Object.keys(fields).length)renderCanvas();
+      }catch(error){status.textContent=error.message;}
+      finally{saveSecret.disabled=forget.disabled=false;}
+    }
+    update();
+  }
   let haCatalog = null;
   function haSettings(panel, spec){
     const box=el('section','property-field'), status=el('p','muted');
@@ -1284,7 +1308,7 @@
         const unfold=button('Preview unfolded widget',()=>showBambuUnfolded(w));
         unfold.setAttribute('aria-haspopup','dialog');panel.append(unfold);
       }
-      panel.append(el('p','muted',spec.kind==='homeassistant'?'Keep Studio connected to read and control this entity on Core.':spec.kind==='bambu'?'The preview shows live readings when the selected printer is connected. Save and Deploy to apply this widget to Core.':'Preview shows sample data. Save and Deploy to show this widget on Core. Keep Studio running for live PC data.'));
+      panel.append(el('p','muted',studioBinding(spec)?.descriptor.live?'Save and Deploy to Core. Keep Studio connected for live updates.':spec.kind==='homeassistant'?'Keep Studio connected to read and control this entity on Core.':spec.kind==='bambu'?'The preview shows live readings when the selected printer is connected. Save and Deploy to apply this widget to Core.':'Preview shows sample data. Save and Deploy to show this widget on Core. Keep Studio running for live PC data.'));
     }else panel.append(field('Icon size (%)',w.iconScale??100,v=>{const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=200)change(()=>w.iconScale=n);else message('Icon size must be 0-200.',true);},'number'));
     if(shortcut)renderPcWidgetSettings(w,panel);
     if(w.type==='APPS')renderAppSettings(w.id,panel);
@@ -2014,5 +2038,5 @@
     if(mode==='pc')refreshPc();
     if(mode==='layout'){refreshPreviewMetrics();refreshPrinterPreviews();refreshHomePreviews();}
   },5000);
-setInterval(()=>{if(!working&&!drag&&draft&&document.body.classList.contains('editing')){$('core-canvas').querySelectorAll('.canvas-widget').forEach((card,i)=>{const w=current().homeData[i];if(w&&nativeSpec(w)?.kind==='clock')renderNativePreview(w,card);});}},1000);
+setInterval(()=>{if(!working&&!drag&&draft&&document.body.classList.contains('editing')){$('core-canvas').querySelectorAll('.canvas-widget').forEach((card,i)=>{const w=current().homeData[i];if(w&&(nativeSpec(w)?.kind==='clock'||studioBinding(nativeSpec(w)||{})?.descriptor.live))renderNativePreview(w,card);});}},1000);
 })();

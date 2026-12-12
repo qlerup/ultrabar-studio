@@ -1,5 +1,7 @@
 # Studio app settings API 1
 
+For signed apps that supply live data to their own widgets, see [Live widget API 1](LIVE-WIDGETS.md). Studio 0.52.92+ supports per-card settings, protected connections and expandable layouts on Windows and Ubuntu.
+
 The normative specification, complete Android example, required files and contributor
 checklist are maintained in the Store repository:
 https://github.com/qlerup/ultrabar-store/blob/main/APP-SETTINGS.md .

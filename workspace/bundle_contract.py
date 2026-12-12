@@ -9,6 +9,8 @@ def validate(manifest,parse):
     descriptor=manifest['bundledWidgets']
     if not isinstance(descriptor,dict):raise ValueError('bundledWidgets must be a widget.json object.')
     templates=parse(json.dumps(descriptor).encode())
+    if any('live' in w.get('studio', {}) for w in templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,92):
+        raise ValueError('Live widgets require Studio 0.52.92+.')
     if requires_card_text_alignment(templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,61):
         raise ValueError('Card text alignment requires Studio 0.52.61+.')
     if any(w.get('kind') == 'slideshow' for w in templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,84):

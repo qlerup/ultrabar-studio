@@ -1,5 +1,7 @@
 # Store delivery and integrated widgets
 
+For signed apps that supply live data to their own widgets, see [Live widget API 1](LIVE-WIDGETS.md). Studio 0.52.92+ supports per-card settings, protected connections and expandable layouts on Windows and Ubuntu.
+
 Studio 0.20 reads the owner-reviewed main-branch catalog in qlerup/ultrabar-store.
 Opening the store, Refresh and a visible one-minute timer fetch new entries.
 Installing rechecks the selected ID/version/hash against that catalog. Downloads

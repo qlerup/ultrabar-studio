@@ -577,6 +577,8 @@ import app_settings
 app_settings.register(sys.modules[__name__])
 import bambu
 bambu.register(sys.modules[__name__])
+import live_widgets
+live_widgets.register(sys.modules[__name__])
 import ha_bridge
 ha_bridge.register(sys.modules[__name__])
 import studio_integrations
