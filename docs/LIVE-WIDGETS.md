@@ -19,6 +19,50 @@ all widget layouts. No app-specific desktop code is required.
 5. **Forget connection** removes the desktop secret for this widget type and Core.
    Revoke credentials separately at the service. An app may already have received them.
 
+## Device login for live widgets
+
+Studio 0.52.93 adds an optional OAuth adapter to Live widget API 1. The first
+supported provider is GitHub device flow. A signed app can reuse it without
+changing Studio. New service origins require a reviewed adapter. Packages never
+supply endpoint URLs, scripts, scopes or client secrets.
+
+Register a public GitHub App under the Store publisher's account, enable Device
+Flow and request only the read permissions your feature needs. Disable webhooks
+if unused. Add this to the existing studio.live object, keeping secretLabel for
+the manual fallback.
+
+```json
+"oauth": {
+  "provider": "github-device",
+  "app": "your-public-app-slug",
+  "repositoryField": "repositories"
+}
+```
+
+The optional repositoryField must refer to a declared string setting. It stores
+a comma-separated list of names. A blank selection means all accessible owned,
+non-archived repositories in the personal installation. Users can narrow access
+on GitHub, then refresh the picker. Changing checkboxes filters the card only.
+Deploy changes to send the selection to Core. Without repositoryField Studio
+only shows the account and connection controls.
+
+Studio resolves the public client ID from the app slug, checks the publisher and
+read-only permissions, then opens github.com/login/device in the user's browser.
+Enter the displayed code only at GitHub. Approve access and install the app on
+your personal account when prompted. Select Refresh repositories after changing
+the installation. If the code expires or is declined, start again.
+
+The desktop protects the account and rotating tokens together. Expiring device
+tokens renew on demand. Only the access token travels to the APK inside sealed.
+An OAuth read also includes authorization with provider github-device and a
+numeric installation ID (zero if unavailable). Treat zero as setup required
+when your app needs an installation. Recheck access on each request. Manual
+tokens keep the original read envelope. Disconnect removes local credentials.
+Revoke authorization at GitHub to invalidate service-side access.
+
+See [GitHub device authorization](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+and [refreshing user tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens).
+
 ## Declare a widget
 
 Submit one signed corebar-app with minStudioVersion 0.52.92 or newer. Include the
