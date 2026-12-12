@@ -1,8 +1,4 @@
-# UltraBar Studio — 0.52.93 for Windows and Ubuntu
-
-## 0.52.93 update
-
-Live widgets can now offer GitHub device sign-in, account status and repository selection. Studio renews expiring authorizations and keeps existing manual connections available. Update the widget package to enable its sign-in controls.
+# UltraBar Studio — 0.52.92 for Windows and Ubuntu
 
 ## 0.52.92 update
 

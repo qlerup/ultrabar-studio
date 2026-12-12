@@ -1205,86 +1205,6 @@
   dropzone($('core-canvas'),data=>{if(data.kind==='widget-new')addWidget(data.widget);if(data.kind==='widget-move')moveWidget(data.index,current().homeData.length);});
   function field(label,value,onchange,type='text'){const wrap=el('label','property-field',label),input=el('input');input.type=type;input.value=value;input.onchange=()=>onchange(input.value);wrap.append(input);return wrap;}
   function button(text,fn,cls=''){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b;}
-  function deviceSignIn(panel,spec,live,identity){
-    const box=el('section','property-field'),status=el('small','muted','Checking connection…');
-    const actions=el('div','property-field'),repos=el('div','property-field');
-    const manual=el('details'),label=el('label','property-field',live.secretLabel),input=el('input');
-    const fieldKey=live.oauth.repositoryField;
-    const field=studioBinding(spec).descriptor.settings?.fields.find(f=>f.key===fieldKey);
-    const raw=fieldKey&&panel.querySelector('[data-setting="'+fieldKey+'"]');
-    input.type='password';input.autocomplete='new-password';label.append(input);
-    manual.append(el('summary','','Use a token instead'),label,button('Save token',()=>run({secret:input.value})));
-    box.append(status,actions,repos,manual,el('small','muted','Shared on this Core. Only authorize '+identity.companionApp+' if you trust it with your access token.'));
-    panel.append(box);
-    function choose(names){
-      if(!raw||!field)return;
-      const selected=new Set(raw.value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
-      const list=el('div','property-field'),search=el('input'),summary=el('small','muted');
-      search.placeholder='Filter repositories';search.type='search';search.setAttribute('aria-label',search.placeholder);
-      list.style.maxHeight='220px';list.style.overflowY='auto';
-      const checks=[];
-      function update(){
-        const value=[...selected].join(',');
-        raw.value=value;
-        change(()=>{spec.packageSettings={...spec.packageSettings,[fieldKey]:value};},false);
-        renderCanvas();showCount();
-      }
-      function showCount(){summary.textContent=selected.size?selected.size+' selected':'All accessible repositories ('+names.length+')';}
-      const known=new Set(names.map(s=>s.toLowerCase()));
-      const missing=[...selected].filter(s=>!known.has(s));
-      for(const name of [...missing,...names]){
-        const key=name.toLowerCase(),row=el('label','property-field app-setting-toggle',name+(known.has(key)?'':' (unavailable)'));
-        const check=el('input');check.type='checkbox';check.checked=selected.has(key);
-        check.onchange=()=>{
-          if(check.checked&&[...selected,key].join(',').length>field.maxLength){
-            check.checked=false;message('Too many names. Choose fewer repositories.',true);return;
-          }
-          if(check.checked)selected.add(key);else selected.delete(key);
-          update();
-        };
-        checks.push(check);row.prepend(check);list.append(row);
-      }
-      search.oninput=()=>{for(const r of list.children)r.hidden=!r.textContent.toLowerCase().includes(search.value.toLowerCase());};
-      showCount();
-      repos.append(el('strong','',field.label),summary,search,list,button('Use all accessible repositories',()=>{
-        selected.clear();for(const c of checks)c.checked=false;update();
-      }));
-    }
-    const op=name=>()=>run({operation:name});
-    let busy=false;
-    async function run(body){
-      if(busy||!box.isConnected)return;
-      busy=true;actions.inert=manual.inert=true;input.value='';
-      try{
-        const send=async fields=>(await api('/api/live-widgets/connection',{method:'POST',body:JSON.stringify({...identity,...fields})})).json();
-        let data=await send(body);
-        if(!body.operation)data=await send({operation:'status'});
-        if(!box.isConnected)return;
-        actions.replaceChildren();repos.replaceChildren();manual.hidden=!!data.code;
-        if(raw)raw.closest('label').hidden=!!data.login&&!!data.installation;
-        if(data.code){
-          status.textContent='Enter this code at github.com/login/device';
-          const code=el('strong','',data.code);code.style.userSelect='all';
-          actions.append(code,button('Cancel',op('cancel')));
-          setTimeout(op('poll'),data.wait*1000);return;
-        }
-        status.textContent=data.login?'Connected as @'+data.login:data.manual?'Using a saved access token.':'Connect your GitHub account.';
-        if(data.login){
-          if(fieldKey){
-            if(!data.installation)actions.append(el('small','muted','Install the GitHub App on your account, then refresh.'));
-            actions.append(button(data.installation?'Manage repository access':'Install GitHub App',op('install')),button('Refresh repositories',op('refresh')));
-            if(data.installation)choose(data.repositories);
-          }
-        }else actions.append(button('Sign in with GitHub',op('start')));
-        if(data.login||data.manual)actions.append(button('Disconnect',()=>run({remove:true}),'danger-quiet'));
-        if(body.operation!=='status'){manual.open=false;renderCanvas();}
-      }catch(error){
-        status.textContent=error.message;manual.hidden=false;
-        actions.replaceChildren(button('Sign in with GitHub',op('start')),button('Disconnect',()=>run({remove:true}),'danger-quiet'));
-      }finally{busy=false;actions.inert=manual.inert=false;}
-    }
-    queueMicrotask(op('status'));
-  }
   function liveConnection(panel,spec,live){
     if(!live.secretLabel)return;
     const label=el('label','property-field',live.secretLabel),input=el('input');
@@ -1294,7 +1214,6 @@
     const forget=button('Forget connection',()=>update({remove:true}),'danger-quiet');
     const destination=el('p','muted','Shared by this widget on this Core. Only enter a secret you trust '+spec.companionApp+' to receive.');
     const identity={device:draft.device_id,packageId:spec.packageId,widgetKey:spec.widgetKey,companionApp:spec.companionApp,kind:spec.kind};
-    if(live.oauth)return deviceSignIn(panel,spec,live,identity);
     panel.append(label,destination,saveSecret,forget,status);
     async function update(fields={}){
       saveSecret.disabled=forget.disabled=true;

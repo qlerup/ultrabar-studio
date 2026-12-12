@@ -69,23 +69,13 @@ def validate(descriptor, kind):
     if 'live' in descriptor:
         live = descriptor['live']
         if (kind != 'scene' or descriptor['api'] != 2 or 'layout' not in descriptor
-                or not isinstance(live, dict) or set(live) - {'api','interval','secretLabel','expandedSlots','pageSeconds','oauth'}
+                or not isinstance(live, dict) or set(live) - {'api','interval','secretLabel','expandedSlots','pageSeconds'}
                 or type(live.get('api')) is not int or live['api'] != 1):
             raise ValueError('Live API 1 requires a bundled scene layout.')
         for key, default, low, high in [('interval', None, 30, 3600), ('expandedSlots', 3, 2, 5), ('pageSeconds', 10, 3, 120)]:
             v = live.get(key, default)
             if type(v) is not int or not low <= v <= high:
                 raise ValueError('Invalid live widget ' + key)
-        if 'oauth' in live:
-            auth = live['oauth']
-            if (not isinstance(auth, dict) or set(auth) - {'provider','app','repositoryField'}
-                    or auth.get('provider') != 'github-device' or 'secretLabel' not in live
-                    or not isinstance(auth.get('app'), str) or not re.fullmatch('[a-z0-9][a-z0-9-]{0,62}', auth['app'])):
-                raise ValueError('Use a registered GitHub App slug and a connection field.')
-            if 'repositoryField' in auth:
-                schema = validate_schema(descriptor.get('settings'))
-                if not any(f['key'] == auth['repositoryField'] and f['type'] == 'string' for f in schema['fields']):
-                    raise ValueError('Repository selection requires a string field.')
         label = live.get('secretLabel', 'Secret')
         if not isinstance(label, str) or not 1 <= len(label.strip()) <= 80 or not label.isprintable():
             raise ValueError('Invalid connection label.')

@@ -1,6 +1,5 @@
 """Live widget API 1. Only a verified companion APK handles service requests."""
 import base64
-import live_oauth
 import hashlib
 import json
 import math
@@ -59,7 +58,7 @@ def validate_data(data, depth=0):
         raise ValueError('Invalid live value')
 
 
-def exchange(server, device, target, record, spec, secret, authorization=None):
+def exchange(server, device, target, record, spec, secret):
     from store import ANDROID_ID
     package = record['android']['packageId']
     if not ANDROID_ID.fullmatch(package) or package.startswith(('android.', 'com.android.', 'com.ultrabar.')):
@@ -100,7 +99,7 @@ def exchange(server, device, target, record, spec, secret, authorization=None):
         return data
 
     encrypted = seal(call('key')['publicKey'], secret) if secret else ''
-    result = call('read', settings=spec.get('packageSettings', {}), sealed=encrypted, **({'authorization':authorization} if authorization else {}))
+    result = call('read', settings=spec.get('packageSettings', {}), sealed=encrypted)
     pages = result['pages']
     if not isinstance(pages, list) or not pages or not all(isinstance(p, dict) for p in pages):
         raise ValueError('Expected live pages')
@@ -115,7 +114,6 @@ class LiveWidgets:
         self.server = server
         self.lock = threading.RLock()
         self.io = threading.Lock()
-        self.oauth = live_oauth.DeviceFlow()
         self.cache = {}
         self.pending = set()
         self.generation = 0
@@ -126,11 +124,6 @@ class LiveWidgets:
         name = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
         return self.server.DATA_DIR / 'live-connections' / (name+'.json')
 
-    def invalidate(self):
-        with self.lock:
-            self.generation += 1
-            self.cache.clear()
-
     def configure(self, body):
         device = (self.server.connection.get('snapshot') or {}).get('device_id')
         if not device or body.get('device') != device:
@@ -139,12 +132,7 @@ class LiveWidgets:
         if not match or not match[1].get('secretLabel'):
             raise EditError('Choose an installed live app with a connection field.')
         path = self.path(device, match[0], body['widgetKey'])
-        with self.oauth.lock:
-            if 'operation' in body:
-                config = match[1].get('oauth')
-                if not config or body['operation'] not in ('status','start','poll','cancel','install','refresh'):
-                    raise EditError('Unsupported login operation.')
-                return self.oauth.action(path, config, match[0].get('publisher',''), body['operation'], self.invalidate)
+        with self.lock:
             if body.get('remove') is True:
                 path.unlink(missing_ok=True)
             elif 'secret' in body:
@@ -154,8 +142,8 @@ class LiveWidgets:
                 atomic_json(path, dict(protected=base64.b64encode(protect(secret.encode())).decode()))
             else:
                 return path.exists()
-            self.oauth.pending.pop(path, None)
-            self.invalidate()
+            self.generation += 1
+            self.cache.clear()
             return path.exists()
 
     def sample(self, match, spec, device, target=None):
@@ -182,11 +170,10 @@ class LiveWidgets:
             with self.io:
                 if generation != self.generation or self.server.connection.get('target') != target:
                     return
-                secret, auth = None, None
+                secret = None
                 if live.get('secretLabel'):
-                    secret, auth = self.oauth.secret(key[0], live.get('oauth'))
-                if generation == self.generation:
-                    pages = exchange(self.server, device, target, record, spec, secret, auth)
+                    secret = protect(base64.b64decode(json.loads(key[0].read_text())['protected']), True)
+                pages = exchange(self.server, device, target, record, spec, secret)
         except Exception:
             # Untrusted app output, device errors and secrets never enter the log.
             pass
@@ -207,5 +194,4 @@ def register(server):
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
             raise EditError('Choose a live app.')
-        result = bridge.configure(body)
-        return jsonify(result if isinstance(result, dict) else dict(saved=result))
+        return jsonify(saved=bridge.configure(body))
