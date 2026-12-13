@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.92 for Windows and Ubuntu
+# UltraBar Studio — 0.52.93 for Windows and Ubuntu
+
+## 0.52.93 update
+
+Sign in from widget settings and select live data before Deploy on Windows and Ubuntu. Standalone widgets can now define [OAuth buttons, dynamic lists and live previews](https://github.com/qlerup/ultrabar-studio/blob/main/docs/LIVE-WIDGETS.md) without a background app on Core.
 
 ## 0.52.92 update
 

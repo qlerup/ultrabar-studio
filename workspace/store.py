@@ -241,7 +241,9 @@ def widget_package(raw):
 
 
 def require_widget_version(widgets,manifest):
-    if any('live' in w.get('studio', {}) for w in widgets):
+    if any('desktop' in w.get('studio',{}).get('live',{}) for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,93):
+        raise StoreError('Desktop widgets require Studio 0.52.93+.')
+    if any('live' in w.get('studio', {}) and 'desktop' not in w['studio']['live'] for w in widgets):
         raise StoreError('Live widgets require a signed companion APK.')
     if studio_contract.requires_card_text_alignment(widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,61):
         raise StoreError('Card text alignment requires Studio 0.52.61+.')
@@ -622,7 +624,14 @@ class Store:
                         from editor import atomic_json
                         dependencies=self.dependencies();dependencies[p['android']['packageId']]=p
                         atomic_json(cached.parent/'library.json', dependencies)
-                    records=self.records();records[self.key(p,device)]=record
+                    records=self.records()
+                    prior=records.get(self.key(p,device),{})
+                    if (p['type']=='corebar-widget' and not local and prior.get('publisher')==p.get('publisher')
+                            and any('desktop' in w.get('studio',{}).get('live',{}) for w in record['widgets'])):
+                        previous=prior.get('retiredCompanion') or (prior.get('android',{}).get('packageId') if prior.get('bundledWidgets') else None)
+                        if previous:
+                            record['retiredCompanion']=previous
+                    records[self.key(p,device)]=record
                     if p['id']=='studio.bambu' and p['type']=='corebar-widget':records.pop('studio.bambu.widget:pc',None)
                     self.save(records)
             self.update_job(state='complete',message='Installed. '+('Find the widgets in Studio & App Store. Drag onto Core, configure, then Deploy to activate.' if deferred or p['type'] in ('studio-plugin','corebar-widget') else 'Find the app in the CoreBAR app list.'))

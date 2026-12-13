@@ -263,3 +263,10 @@ body.editing #connection-dialog #discovery-results{display:grid!important}
 @media(max-width:580px){.profiles-workspace{grid-template-columns:1fr}#managed-profiles{max-height:22vh}}
 
 .vivo-screen-settings:not(.has-picture){grid-template-columns:minmax(0,1fr)}
+
+.desktop-account{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.desktop-account code{font:600 24px monospace;letter-spacing:1px;color:#90e7cb;user-select:all}
+.desktop-account button{width:100%;white-space:normal}
+.desktop-choices{max-height:230px;overflow:auto;border:1px solid #393d51;padding:6px}
+.desktop-choices label{display:flex;align-items:center;gap:8px;padding:5px;cursor:pointer}
+.desktop-choices input[type=checkbox]{width:16px;height:16px;margin:0;flex:none}

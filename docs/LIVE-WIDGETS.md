@@ -1,5 +1,94 @@
 # Live widget API 1
 
+## Standalone desktop widgets from Studio 0.52.93
+
+Use a `corebar-widget` with no Android permissions and minStudioVersion 0.52.93.
+A scene widget with Studio panel API 2 can declare a desktop connection. The
+package supplies the sign-in buttons, URLs, query, fields, metrics and layout.
+Studio runs the same limited client for each package. No package scripts run.
+The editor shows the connection before Deploy. Deploy never starts login.
+Keep Studio running and connected to update the images shown on Core.
+
+### Declare the source
+
+Set `studio.live` to an object like this one from
+[GitHub Repos](https://github.com/qlerup/ultrabar-github/blob/v1.3.0/widget.json).
+
+```json
+{
+  "api": 1,
+  "interval": 120,
+  "expandedSlots": 5,
+  "pageSeconds": 10,
+  "desktop": {
+    "clientId": "Iv23lieoBaYRSh5nVJYo",
+    "deviceUrl": "https://github.com/login/device/code",
+    "verifyUrl": "https://github.com/login/device",
+    "tokenUrl": "https://github.com/login/oauth/access_token",
+    "manageUrl": "https://github.com/apps/ultrabar-github-repos/installations/new",
+    "queryUrl": "https://api.github.com/graphql",
+    "query": "query($after:String){viewer{login repositories(first:50,after:$after,ownerAffiliations:[OWNER],isArchived:false){pageInfo{hasNextPage endCursor} nodes{name stargazerCount forkCount issues(states:OPEN){totalCount} pullRequests(states:OPEN){totalCount}}}}}",
+    "account": "viewer.login",
+    "collection": "viewer.repositories",
+    "name": "name",
+    "metrics": {
+      "issues": "issues.totalCount",
+      "prs": "pullRequests.totalCount",
+      "stars": "stargazerCount",
+      "forks": "forkCount"
+    },
+    "sum": [
+      "issues",
+      "prs"
+    ],
+    "selection": "repositories",
+    "sort": "sort",
+    "active": "onlyOpen",
+    "pageSize": 5,
+    "labels": {
+      "account": "GitHub account",
+      "connect": "Sign in with GitHub",
+      "switch": "Switch account",
+      "disconnect": "Sign out",
+      "manage": "Manage GitHub access",
+      "refresh": "Refresh repositories",
+      "all": "All repositories"
+    }
+  }
+}
+```
+
+Register a public OAuth device client once. Each user approves their own
+account. Use HTTPS paths on the same public host, with an optional api.
+subdomain for the query. Redirects and client secrets are unsupported.
+The provider must accept form POSTs with client_id and return JSON with a
+verification_uri matching verifyUrl, user_code, device_code and expires_in.
+Studio opens verifyUrl in the browser, polls while the panel is open and
+refreshes expiring tokens if the provider supports public-client refresh.
+Manage opens manageUrl. Verify the domains and query during package review.
+
+Define three settings fields whose keys match selection (string, empty for all,
+comma-separated names otherwise), sort (choice of name, total or a metric)
+and active (boolean to hide zero totals). The panel renders selection as a
+checklist populated by the query. Use unique names without commas. The query
+receives an after cursor and returns a connection with nodes and pageInfo
+(hasNextPage and endCursor). Paths are relative to data for account and
+collection, and relative to each node for name and integer metrics.
+Return at most 2,000 items in 40 requests and 1 MiB per response.
+
+Read values.live.status (setup, loading, ready, error or offline) from the
+scene. values.live.data provides ready, login, count, page, rows, every metric
+sum and total across selected rows. Each row has name, metrics and total.
+Use pageSize to control the row count and expandedSlots for the unfolded width.
+
+Studio protects tokens with Windows DPAPI or the Ubuntu keyring. Cards with
+the same package ID, publisher, widget ID and source share one desktop login
+across profiles and devices. Changing the source requires authorization again.
+Disconnect clears the current local connection. Revoke provider access separately.
+Account and item names can appear in the preview and on the shared display.
+
+## Signed Core app widgets from Studio 0.52.92
+
 Use this API when your Android app owns the service client and a widget needs
 its live readings. Studio 0.52.92+ on Windows and Ubuntu handles connection
 storage, deployment, polling and rendering. Your signed app runs on Core.
@@ -116,5 +205,5 @@ on the bar and by Studio. Treat private repository names as visible information.
 Test missing credentials, a wrong APK, failed authorization, no results,
 multiple pages, two cards with different settings, a disconnected Core and
 reconnection. Verify that changing the package layout works in the same Studio.
-Use the [GitHub Repos example](https://github.com/qlerup/ultrabar-github) for
+Use the [GitHub Repos example](https://github.com/qlerup/ultrabar-github/tree/v1.0.0) for
 a complete receiver, service client, layout generator and build instructions.

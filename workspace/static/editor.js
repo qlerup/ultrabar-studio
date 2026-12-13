@@ -194,6 +194,16 @@
         }
         return t;
       });
+      if(draft)for(const p of data.installed||[]){
+        if(!p.retiredCompanion)continue;
+        const placed=draft.profiles.flatMap(profile=>profile.homeData.map(nativeSpec)).filter(s=>
+          s?.packageId===p.id&&s.companionApp===p.retiredCompanion&&studioBinding(s)?.descriptor.live?.desktop);
+        if(placed.length)change(()=>{
+          for(const s of placed){delete s.companionApp;s.packageVersion=p.version;}
+          draft.background_apps=(draft.background_apps||[]).filter(a=>a.id!==p.retiredCompanion);
+          backgroundIndex=-1;
+        },false);
+      }
       if(draft&&(data.installed||[]).some(p=>p.id==='studio.bambu'&&p.type==='corebar-widget'&&p.source?.startsWith('https://github.com/qlerup/ultrabar-bambu/blob/'))){
         const saved=(data.installed||[]).find(p=>p.id==='studio.bambu');
         const needs=draft.profiles.some(p=>p.homeData.some(w=>{const s=nativeSpec(w);return s?.kind==='bambu'&&['studio.bambu','studio.bambu.widget'].includes(s.packageId)&&(s.companionApp==='dk.ultrabar.bambu'||s.packageId!=='studio.bambu'||s.packageVersion!==saved.version);}));
@@ -596,7 +606,15 @@
         const shared=key=>colors.includes(key)||binding.rendererFields.includes(key);
         const values=Object.fromEntries(descriptor.settings.fields.map(f=>[f.key,
           (f.key==='background'?widget.bgColor:shared(f.key)?spec[f.key]:spec.packageSettings?.[f.key])??f.default]));
-        window.studioPackageUI.fields(panel,descriptor.settings,values,(key,value)=>{
+        const source=descriptor.live?.desktop;
+        let settings=descriptor.settings;
+        if(source){
+          const field=settings.fields.find(f=>f.key===source.selection);
+          desktopPanel(panel,spec,source,field,values[field.key]);
+          settings={...settings,fields:settings.fields.filter(f=>f!==field),
+            tabs:settings.tabs?.map(tab=>({...tab,fields:tab.fields.filter(k=>k!==field.key)})).filter(tab=>tab.fields.length)};
+        }
+        window.studioPackageUI.fields(panel,settings,values,(key,value)=>{
           if(key==='background')change(()=>widget.bgColor=value);
           else if(shared(key))update(key,value);
           else change(()=>{spec.packageSettings={...spec.packageSettings,[key]:value};});
@@ -1205,6 +1223,71 @@
   dropzone($('core-canvas'),data=>{if(data.kind==='widget-new')addWidget(data.widget);if(data.kind==='widget-move')moveWidget(data.index,current().homeData.length);});
   function field(label,value,onchange,type='text'){const wrap=el('label','property-field',label),input=el('input');input.type=type;input.value=value;input.onchange=()=>onchange(input.value);wrap.append(input);return wrap;}
   function button(text,fn,cls=''){const b=el('button',cls,text);b.type='button';b.onclick=fn;return b;}
+  function desktopPanel(panel,spec,source,field,value){
+    const box=el('div','desktop-account'),labels=source.labels;
+    panel.append(box);
+    const identity={packageId:spec.packageId,widgetKey:spec.widgetKey,kind:spec.kind};
+    let timer,waiting=false;
+    const action=(title,id)=>button(title,()=>run(id));
+    async function run(id){
+      if(waiting)return;
+      waiting=true;
+      clearTimeout(timer);
+      box.querySelectorAll('button').forEach(b=>b.disabled=true);
+      try{
+        const state=await(await api('/api/live-widgets/action',{method:'POST',body:JSON.stringify({...identity,action:id})})).json();
+        if(!box.isConnected)return;
+        box.replaceChildren(el('strong','',labels.account));
+        if(state.login)box.append(el('span','muted','Connected as @'+state.login));
+        if(state.error)box.append(el('p','muted',state.error));
+        if(state.code){
+          box.append(el('span','muted','Enter this code at '+source.verifyUrl),el('code','',state.code),
+            button('Copy code',async e=>{try{await navigator.clipboard.writeText(state.code);e.target.textContent='Copied';}
+              catch{e.target.textContent='Select the code to copy';}}),
+            action('Open browser','open'),action('Cancel','cancel'));
+        }else{
+          box.append(el('small','muted',new URL(source.verifyUrl).hostname),
+            action(state.saved?labels.switch:labels.connect,'connect'));
+          if(state.saved)box.append(action(labels.disconnect,'disconnect'));
+          box.append(action(labels.manage,'manage'));
+          if(state.saved)box.append(action(labels.refresh,'refresh'));
+          if(state.busy)box.append(el('span','muted','Loading…'));
+          if(state.login)choices(state.items);
+        }
+        if(state.code||state.busy)timer=setTimeout(()=>{if(box.isConnected)run('poll');},state.code?1500:700);
+      }catch(error){box.replaceChildren(el('p','muted',error.message),action('Retry','status'));}
+      finally{waiting=false;}
+    }
+    function choices(items){
+      const list=el('div','desktop-choices');
+      box.append(el('strong','',field.label),list);
+      const selected=new Set(value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean));
+      const names=new Map(items.map(name=>[name.toLowerCase(),name]));
+      for(const name of selected)if(!names.has(name))names.set(name,name+' (unavailable)');
+      const controls=new Map(),notice=el('small','muted');
+      function option(key,title){
+        const label=el('label'),check=el('input');
+        check.type='checkbox';label.append(check,document.createTextNode(title));list.append(label);
+        controls.set(key,check);
+        check.onchange=()=>{
+          const next=new Set(selected);
+          if(!key)next.clear();
+          else if(check.checked)next.add(key);else next.delete(key);
+          const csv=[...next].join(',');
+          if(csv.length>field.maxLength){notice.textContent='Selection too long.';sync();return;}
+          change(()=>{spec.packageSettings={...spec.packageSettings,[field.key]:csv};value=csv;
+            selected.clear();next.forEach(k=>selected.add(k));notice.textContent='';},false);
+          sync();
+        };
+      }
+      function sync(){for(const [key,c] of controls)c.checked=key?selected.has(key):!selected.size;}
+      option('',labels.all);
+      for(const [key,title] of names)option(key,title);
+      sync();box.append(notice);
+      if(!items.length)box.append(el('small','muted',field.help||'No items available.'));
+    }
+    run('status');
+  }
   function liveConnection(panel,spec,live){
     if(!live.secretLabel)return;
     const label=el('label','property-field',live.secretLabel),input=el('input');

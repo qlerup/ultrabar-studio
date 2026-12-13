@@ -1,4 +1,4 @@
-"""Live widget API 1. Only a verified companion APK handles service requests."""
+"""Live widget API 1. Companion apps and declarative desktop sources."""
 import base64
 import hashlib
 import json
@@ -15,6 +15,12 @@ from editor import EditError, atomic_json
 
 def binding(records, spec):
     record = records.get(str(spec.get('packageId')) + ':pc', {})
+    if record.get('type')=='corebar-widget' and spec.get('kind')=='scene':
+        for template in record.get('widgets',[]):
+            live = template.get('studio',{}).get('live',{})
+            if 'desktop' in live and template['id']==spec.get('widgetKey'):
+                return record, live
+        return None
     if record.get('type') != 'corebar-app' or not record.get('bundledWidgets'):
         return None
     package = record['android']['packageId']
@@ -111,6 +117,8 @@ def exchange(server, device, target, record, spec, secret):
 
 class LiveWidgets:
     def __init__(self, server):
+        from desktop_live import Desktop
+        self.desktop = Desktop(server)
         self.server = server
         self.lock = threading.RLock()
         self.io = threading.Lock()
@@ -148,6 +156,8 @@ class LiveWidgets:
 
     def sample(self, match, spec, device, target=None):
         record, live = match
+        if 'desktop' in live:
+            return self.desktop.session(record,live,spec['widgetKey']).sample(spec.get('packageSettings',{}))
         path = self.path(device, record, spec['widgetKey'])
         key = (path, record['artifact']['sha256'], json.dumps(spec.get('packageSettings', {}), sort_keys=True))
         now = time.monotonic()
@@ -195,3 +205,16 @@ def register(server):
         if not isinstance(body, dict):
             raise EditError('Choose a live app.')
         return jsonify(saved=bridge.configure(body))
+
+    @server.app.post('/api/live-widgets/action')
+    def live_action():
+        body = request.get_json(silent=True)
+        match = binding(server.store.records(),body) if isinstance(body,dict) else None
+        if not match or 'desktop' not in match[1]:
+            raise EditError('Select an installed desktop widget.')
+        try:
+            return jsonify(bridge.desktop.session(*match,body['widgetKey']).authorize(body.get('action')))
+        except EditError:
+            raise
+        except Exception:
+            raise EditError('Connection failed. Check your network and credential storage.') from None
