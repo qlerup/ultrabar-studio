@@ -48,7 +48,12 @@ def fetch(url, form=None, token=None, body=None):
 
 def field(data, path):
     for part in path.split('.'):
-        data = data[part]
+        if part=='0' and isinstance(data,list):
+            if not data:
+                return 0
+            data=data[0]
+        else:
+            data = data[part]
     return data
 
 
@@ -205,7 +210,7 @@ class Session:
                 self.due = time.time()+self.live['interval']
                 self.busy = False
 
-    def sample(self, settings):
+    def sample(self, settings, interaction=None):
         if not self.lock.acquire(blocking=False):
             return dict(status='loading')
         try:
@@ -215,7 +220,13 @@ class Session:
             if not self.login:
                 return dict(status='loading' if self.busy else 'error')
             index = int(time.time()//self.live.get('pageSeconds',10))
-            return dict(status='ready',data=page(self.src,settings,self.login,self.rows,index))
+            result=page(self.src,settings,self.login,self.rows,index)
+            if interaction:
+                pages=max(1,(result['count']+self.src['pageSize']-1)//self.src['pageSize'])
+                chosen=interaction(self.login,self.rows,pages,index)
+                if chosen!=index%pages:
+                    result=page(self.src,settings,self.login,self.rows,chosen)
+            return dict(status='ready',data=result)
         finally:
             self.lock.release()
 

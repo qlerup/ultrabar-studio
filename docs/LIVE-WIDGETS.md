@@ -87,6 +87,43 @@ across profiles and devices. Changing the source requires authorization again.
 Disconnect clears the current local connection. Revoke provider access separately.
 Account and item names can appear in the preview and on the shared display.
 
+### Notifications and horizontal paging in Studio 0.52.94
+
+Set minStudioVersion to 0.52.94. For a desktop source, set
+`studio.live.swipe` to true and supply an expanded layout. On Core, swipe
+left for the next page or right for the previous one. Pages wrap. The card
+holds the selected page for 30 seconds before resuming automatic rotation.
+Swipe down still closes the expanded view. Deploy to update the Core runtime.
+
+Add a boolean field in studio.settings for each switch and a notification
+template in studio.notifications. Bind up to four event names to a desktop
+metric and switch in studio.live.changes. For example, merge these keys into
+the corresponding objects of a desktop panel.
+
+```json
+{
+  "notifications": {
+    "arrival": {"title":"New item","message":"New activity in {source}","kind":"info"}
+  },
+  "live": {
+    "swipe": true,
+    "changes": {"arrival":{"metric":"latest","enabled":"notify"}},
+    "desktop": {"metrics":{"latest":"recent.nodes.0.number"}}
+  }
+}
+```
+
+Declare notify as a boolean field. Use a monotonically increasing integer
+per item. The path segment 0 selects the first array element and yields
+zero for an empty list. Include this data in your package query. The first
+successful sample sets a baseline for each selected item. Increases post
+silent banners through Core Notifications on the connected Core, including
+changes outside the visible page. The display filter does not restrict
+monitoring. Previews never post. Multiple increases can share a banner.
+Studio spaces banners by at least five seconds and drops stale events.
+The service can skip delivery while Core sleeps or the queue is full.
+No event history is synchronized. See [GitHub Repos 1.4](https://github.com/qlerup/ultrabar-github/blob/v1.4.0/widget.json).
+
 ## Signed Core app widgets from Studio 0.52.92
 
 Use this API when your Android app owns the service client and a widget needs

@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.93 for Windows and Ubuntu
+# UltraBar Studio — 0.52.94 for Windows and Ubuntu
+
+## 0.52.94 update
+
+Desktop widgets can send app-defined banners through Core Notifications and support horizontal swipes in expanded views. Deploy after updating to load the new Core runtime. [Developer guide](https://github.com/qlerup/ultrabar-studio/blob/main/docs/LIVE-WIDGETS.md).
 
 ## 0.52.93 update
 

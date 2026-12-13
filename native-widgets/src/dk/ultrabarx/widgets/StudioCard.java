@@ -125,6 +125,15 @@ public final class StudioCard extends View {
         startReader();
     }
 
+    private static final Object pageSignal=new Object();
+    private static volatile long pageUntil;
+    static void expectPage(){
+        synchronized(pageSignal){
+            pageUntil=SystemClock.elapsedRealtime()+1500;
+            pageSignal.notifyAll();
+        }
+    }
+
     private static synchronized void startReader() {
         if(started)return;started=true;
         Thread reader=new Thread(() -> {
@@ -140,7 +149,9 @@ public final class StudioCard extends View {
                 GuidePanel.poll();
                 BambuTile.update(state.optJSONObject("printers"),received);
                 main.post(() -> {for(int i=views.size()-1;i>=0;i--){StudioCard v=views.get(i).get();if(v==null)views.remove(i);else v.invalidate();}});
-                try{Thread.sleep(1000);}catch(InterruptedException e){return;}
+                try{
+                    synchronized(pageSignal){pageSignal.wait(SystemClock.elapsedRealtime()<pageUntil?100:1000);}
+                }catch(InterruptedException e){return;}
             }
         },"StudioWidgetData");reader.setDaemon(true);reader.start();
     }

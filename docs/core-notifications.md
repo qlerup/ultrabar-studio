@@ -66,8 +66,8 @@ silent. Calling apps choose when to post, supply the text, and handle their own
 audio. As of Studio 0.52.34, Core shows accepted banners in the order received. Up to eight banners can wait, with a limit of three
 waiting per sending app. The queue is in memory and is discarded if Core is
 asleep when the next banner is due. Apps should post for meaningful events
-and avoid retrying in a loop. Declarative layouts alone do not post
-notifications. Use the app code that receives the event.
+and avoid retrying in a loop. Desktop widgets can declare [metric notifications](LIVE-WIDGETS.md)
+in Studio 0.52.94+. The deployed runtime posts these through the same provider.
 
 ## Build the bundled APK
 

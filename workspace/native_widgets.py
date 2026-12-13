@@ -365,6 +365,9 @@ class NativeWidgets:
         applied_compact_profiles = None
         pending_alerts = []
         wake_sent = set()
+        from live_interactions import Interactions
+        interactions = Interactions()
+        previous_bindings = None
 
         def wake_core():
             try:
@@ -388,6 +391,9 @@ class NativeWidgets:
                     with self.lock:
                         specs, presentations, layouts, alert_panels = self.specs, self.presentations, self.layouts, self.alert_panels
                         live_bindings = self.live_bindings
+                    if previous_bindings is not live_bindings:
+                        interactions = Interactions()
+                        previous_bindings = live_bindings
                     options = alert_options(specs)
                     pending_alerts.extend(self.server.bambu.take_alerts(options))
                     now = time.monotonic()
@@ -422,6 +428,7 @@ class NativeWidgets:
                         source = (self.server.ROOT/'assets/native/widgets.js').read_text(encoding='utf-8')
                         applied_compact_profiles = self.compact_profiles
                         script = session.create_script(f'const studioCompactProfiles = {json.dumps(applied_compact_profiles)};\n'+source)
+                        interactions = Interactions()
                         session_ready = threading.Event()
                         def message(msg, data, confirmed=session_ready):
                             if confirmed is not session_ready or self.stop.is_set():
@@ -431,6 +438,8 @@ class NativeWidgets:
                                 self.status = 'Native widgets connected'
                                 self.last_error = None
                                 self.ready.set()
+                            elif msg.get('type') == 'send' and 'pageAction' in msg.get('payload', {}):
+                                interactions.turn(msg['payload']['pageAction'])
                             elif msg.get('type') == 'send' and isinstance(msg.get('payload'), dict) and 'bambuAction' in msg['payload']:
                                 self.printer_action(msg['payload']['bambuAction'])
                             elif msg.get('type') == 'send' and 'haAction' in msg.get('payload', {}):
@@ -497,7 +506,14 @@ class NativeWidgets:
                         title=spec.get('_cardTitle','')
                         stamp=time.time()
                         if key in live_bindings:
-                            spec['_live'] = self.server.live_widgets.sample(live_bindings[key], spec, self.device_id, target)
+                            match = live_bindings[key]
+                            observer = None
+                            if 'desktop' in match[1]:
+                                panel = alert_panels[spec['packageId'],spec['widgetKey']]
+                                observer = interactions.bind(key,spec,panel,self.ready.is_set())
+                            spec['_live'] = self.server.live_widgets.sample(match, spec, self.device_id, target, observer)
+                            if observer and spec['_live']['status']=='setup':
+                                interactions.clear(key,spec)
                         spec['_scene']=widget_scene.frames(spec,layout,metrics,printers,title,stamp)
                         if key in preview_ids and 'large' in layout:
                             mini = dict(spec, haCustomTitle=True, hideDisplayName=True)
@@ -524,7 +540,13 @@ class NativeWidgets:
                         self.status = 'Native widgets connected'
                         self.last_error = None
                         self.ready.set()
-                    self.stop.wait(2)
+                    if self.ready.is_set() and not self.stop.is_set():
+                        banner = interactions.next()
+                        if banner:
+                            call_runtime('post_core_notification', banner)
+                    if not self.stop.is_set():
+                        interactions.wake.wait(2)
+                    interactions.wake.clear()
                 except Exception as exc:
                     self.ready.clear()
                     self.last_error = type(exc).__name__+': '+str(exc)

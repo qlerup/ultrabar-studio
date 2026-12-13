@@ -30,7 +30,7 @@ def validate(source, fields):
     require(isinstance(metrics,dict) and 1 <= len(metrics) <= 12)
     reserved = {'ready','name','login','rows','count','page','total','error','constructor','prototype'}
     for key, value in metrics.items():
-        require(re.fullmatch('[a-z][A-Za-z0-9]{0,30}',key) and key not in reserved and path(value))
+        require(re.fullmatch('[a-z][A-Za-z0-9]{0,30}',key) and key not in reserved and isinstance(value,str) and path(value.replace('.0.', '.first.')))
     require(isinstance(source['sum'],list) and 1<=len(source['sum'])<=12
             and all(isinstance(k,str) and k in metrics for k in source['sum']))
     require(type(source['pageSize']) is int and 1<=source['pageSize']<=10)

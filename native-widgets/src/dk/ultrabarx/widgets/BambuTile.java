@@ -58,6 +58,14 @@ public final class BambuTile {
         JSONObject value = printers.optJSONObject(spec.optString("printerId"));
         return value == null ? new JSONObject() : value;
     }
+    private static synchronized void turnPage(String key,int step){
+        if(commands.size()>=16)return;
+        try{
+            commands.add(new JSONObject().put("widgetId",key).put("pageStep",step)
+                .put("createdAt",System.currentTimeMillis()));
+            StudioCard.expectPage();
+        }catch(org.json.JSONException ignored){}
+    }
     public static synchronized String drainActions() {
         JSONArray result = new JSONArray();
         while (!commands.isEmpty()) {
@@ -191,6 +199,7 @@ public final class BambuTile {
         private final ArrayList<TemperatureTile> temperatureTiles = new ArrayList<>();
         private View packageView;
         private JSONObject packageFrame;
+        private boolean pageable;
         private GuidePanel.Pages guidePages;
         private boolean shortToolLabels;
         private TextView environment;
@@ -562,6 +571,7 @@ public final class BambuTile {
             boolean stale=received==0 || SystemClock.elapsedRealtime()-received>=10000;
             packageFrame=scenes==null?null:scenes.optJSONObject(stale && scenes.has("expandedOffline")?"expandedOffline":"expanded");
             boolean packaged=packageFrame!=null;
+            pageable=packaged && !stale && current!=null && current.optInt("_swipePages")>1;
             packageView.setVisibility(packaged?VISIBLE:GONE);
             ((View)name.getParent()).setVisibility(packaged?GONE:VISIBLE);
             ((View)temperatures.getParent()).setVisibility(packaged?GONE:VISIBLE);
@@ -634,8 +644,15 @@ public final class BambuTile {
         }
         private float touchX,touchY; private boolean swiping,inside;
         public boolean onTouchEvent(MotionEvent event){
+            if(pageable && inside && event.getActionMasked()==MotionEvent.ACTION_MOVE &&
+                    BambuPresentation.downward(event.getX()-touchX,event.getY()-touchY,
+                    ViewConfiguration.get(getContext()).getScaledTouchSlop()))swiping=true;
             if(event.getActionMasked()==MotionEvent.ACTION_UP){
-                if(swiping&&BambuPresentation.dismiss(event.getY()-touchY,from.height(),ViewConfiguration.get(getContext()).getScaledTouchSlop()))close();
+                int step=BambuPresentation.pageStep(event.getX()-touchX,event.getY()-touchY,
+                        ViewConfiguration.get(getContext()).getScaledTouchSlop());
+                if(inside && pageable && !swiping && step!=0){
+                    turnPage(spec.optString("_widgetId"),step);
+                }else if(swiping&&BambuPresentation.dismiss(event.getY()-touchY,from.height(),ViewConfiguration.get(getContext()).getScaledTouchSlop()))close();
                 else if(!inside&&!current.contains(event.getX(),event.getY()))close();
                 swiping=false;
             }else if(event.getActionMasked()==MotionEvent.ACTION_CANCEL)swiping=false;
@@ -643,7 +660,9 @@ public final class BambuTile {
         }
         public boolean onInterceptTouchEvent(MotionEvent event){
             if(closing||(animator!=null&&animator.isRunning()))return true;
-            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){touchX=event.getX();touchY=event.getY();inside=current.contains(touchX,touchY);swiping=false;}
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){touchX=event.getX();touchY=event.getY();inside=current.contains(touchX,touchY);swiping=false;
+                if(pageable&&inside&&touchY>current.top+22){getParent().requestDisallowInterceptTouchEvent(true);return true;}
+            }
             else if(event.getActionMasked()==MotionEvent.ACTION_MOVE&&inside){
                 float dy=event.getY()-touchY,dx=Math.abs(event.getX()-touchX);
                 if(BambuPresentation.downward(dx,dy,ViewConfiguration.get(getContext()).getScaledTouchSlop())){swiping=true;getParent().requestDisallowInterceptTouchEvent(true);return true;}

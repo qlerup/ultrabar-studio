@@ -241,6 +241,10 @@ def widget_package(raw):
 
 
 def require_widget_version(widgets,manifest):
+    if any({'swipe','changes'}.intersection(w.get('studio',{}).get('live',{})) or
+           any('.0.' in path for path in w.get('studio',{}).get('live',{}).get('desktop',{}).get('metrics',{}).values())
+           for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,94):
+        raise StoreError('Live interactions require Studio 0.52.94+.')
     if any('desktop' in w.get('studio',{}).get('live',{}) for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,93):
         raise StoreError('Desktop widgets require Studio 0.52.93+.')
     if any('live' in w.get('studio', {}) and 'desktop' not in w['studio']['live'] for w in widgets):

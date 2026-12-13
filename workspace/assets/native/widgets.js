@@ -111,7 +111,7 @@ Java.perform(function () {
     setInterval(function () {
         Java.perform(function () {
             for (const event of JSON.parse(String(Card.drainHomeActions()))) send({haAction: event});
-            for (const event of JSON.parse(String(Bambu.drainActions()))) send({bambuAction: event});
+            for (const event of JSON.parse(String(Bambu.drainActions()))) send(event.pageStep ? {pageAction:event} : {bambuAction:event});
         });
     }, 250);
     const Holder = Java.use('com.ultrabar.launch.common.adapter.holder.PcControlHolder');

@@ -69,18 +69,33 @@ def validate(descriptor, kind):
     if 'live' in descriptor:
         live = descriptor['live']
         if (kind != 'scene' or descriptor['api'] != 2 or 'layout' not in descriptor
-                or not isinstance(live, dict) or set(live) - {'api','interval','secretLabel','expandedSlots','pageSeconds','desktop'}
+                or not isinstance(live, dict) or set(live) - {'api','interval','secretLabel','expandedSlots','pageSeconds','desktop','swipe','changes'}
                 or type(live.get('api')) is not int or live['api'] != 1):
             raise ValueError('Live API 1 requires a bundled scene layout.')
         for key, default, low, high in [('interval', None, 30, 3600), ('expandedSlots', 3, 2, 5), ('pageSeconds', 10, 3, 120)]:
             v = live.get(key, default)
             if type(v) is not int or not low <= v <= high:
                 raise ValueError('Invalid live widget ' + key)
+        if 'swipe' in live or 'changes' in live:
+            if 'desktop' not in live or type(live.get('swipe',False)) is not bool:
+                raise ValueError('Live interactions require a desktop source.')
+            if live.get('swipe') and 'expanded' not in descriptor['layout']:
+                raise ValueError('Swipe requires an expanded scene.')
         if 'desktop' in live:
             if 'secretLabel' in live:
                 raise ValueError('Choose a single live transport.')
             from desktop_contract import validate as validate_desktop
             validate_desktop(live['desktop'],descriptor.get('settings',{}).get('fields',[]))
+            if 'changes' in live:
+                changes = live['changes']
+                toggles = {f['key'] for f in descriptor['settings']['fields'] if f.get('type')=='boolean'}
+                if not isinstance(changes,dict) or not 1<=len(changes)<=4:
+                    raise ValueError('Declare one to four live changes.')
+                for event, rule in changes.items():
+                    if (not isinstance(rule,dict) or set(rule)!={'metric','enabled'}
+                            or rule['metric'] not in live['desktop']['metrics']
+                            or rule['enabled'] not in toggles or event not in descriptor.get('notifications',{})):
+                        raise ValueError('Bind each live change to a metric, boolean field and notification.')
         label = live.get('secretLabel', 'Secret')
         if not isinstance(label, str) or not 1 <= len(label.strip()) <= 80 or not label.isprintable():
             raise ValueError('Invalid connection label.')

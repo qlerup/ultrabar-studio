@@ -154,10 +154,10 @@ class LiveWidgets:
             self.cache.clear()
             return path.exists()
 
-    def sample(self, match, spec, device, target=None):
+    def sample(self, match, spec, device, target=None, interaction=None):
         record, live = match
         if 'desktop' in live:
-            return self.desktop.session(record,live,spec['widgetKey']).sample(spec.get('packageSettings',{}))
+            return self.desktop.session(record,live,spec['widgetKey']).sample(spec.get('packageSettings',{}),interaction)
         path = self.path(device, record, spec['widgetKey'])
         key = (path, record['artifact']['sha256'], json.dumps(spec.get('packageSettings', {}), sort_keys=True))
         now = time.monotonic()

@@ -5,6 +5,11 @@ final class BambuPresentation {
         return measuredWidth > availableWidth ? preferredSize * availableWidth / measuredWidth : preferredSize;
     }
 
+    static int pageStep(float dx, float dy, float slop) {
+        if (Math.abs(dx) < Math.max(48f, slop*3) || Math.abs(dx) <= Math.abs(dy)*1.5f) return 0;
+        return dx < 0 ? 1 : -1;
+    }
+
     static boolean downward(float dx, float dy, float slop) {
         return dy > slop && dy > Math.abs(dx) * 1.4f;
     }
