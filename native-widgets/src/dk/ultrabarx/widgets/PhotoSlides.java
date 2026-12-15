@@ -28,6 +28,8 @@ public final class PhotoSlides {
     private String[] photos = {};
     private int index;
     private Bitmap current;
+    private Bitmap outgoing;
+    private long fadeStart;
     private long nextAt;
 
     public static synchronized String request() throws JSONException {
@@ -78,6 +80,7 @@ public final class PhotoSlides {
                 photos = selection.isEmpty() ? new String[0] : selection.split(",");
                 index = 0;
                 current = null;
+                outgoing = null;
             }
             visible.put(this,now);
             if (photos.length > 0 && (current == null || (photos.length > 1 && now >= nextAt))) {
@@ -86,6 +89,8 @@ public final class PhotoSlides {
                 if (bytes != null) {
                     Bitmap frame = BitmapFactory.decodeByteArray(bytes,0,bytes.length);
                     if (frame != null) {
+                        outgoing = "crossfade".equals(settings.optString("transition")) ? current : null;
+                        fadeStart = SystemClock.elapsedRealtime();
                         current = frame;
                         index = next;
                         nextAt = now + INTERVAL;
@@ -96,7 +101,19 @@ public final class PhotoSlides {
         canvas.drawColor(Color.BLACK);
         if (current != null) {
             target.set(0,0,view.getWidth(),view.getHeight());
+            if (outgoing != null) {
+                int alpha = SlideFade.alpha(SystemClock.elapsedRealtime() - fadeStart);
+                if (alpha < 255) {
+                    // The opaque JPEG underneath prevents a dip to black at mid-fade.
+                    canvas.drawBitmap(outgoing,null,target,paint);
+                    paint.setAlpha(alpha);
+                    view.postInvalidateOnAnimation();
+                } else {
+                    outgoing = null;
+                }
+            }
             canvas.drawBitmap(current,null,target,paint);
+            paint.setAlpha(255);
         }
     }
 }

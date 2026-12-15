@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.94 for Windows and Ubuntu
+# UltraBar Studio — 0.52.95 for Windows and Ubuntu
+
+## 0.52.95 update
+
+Slideshow widgets can now fade smoothly between photos. Update Photo Slideshow to 1.1.0 and deploy to Core to enable the effect. Choose Instant in the card settings to keep hard cuts.
 
 ## 0.52.94 update
 
@@ -1108,3 +1112,7 @@ backups and readback, clearing removed actions, PC actions, widgets and reconnec
 These historical limitations describe the initial release; newer releases are
 covered above. A protocol acknowledgement alone does not prove that a runtime
 reloaded an action: deployment requires readback and physical input testing.
+
+### Slideshow transitions
+
+In Studio 0.52.95+, API 2 slideshow packages can declare a choice field named `transition` with values `crossfade` (800 ms) and `instant`. The package sets the default. Omitting the field preserves instant changes. Core starts the blend only after decoding the next image and retains one extra decoded frame during the transition.
