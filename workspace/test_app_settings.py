@@ -31,6 +31,16 @@ class AppSettingsTests(unittest.TestCase):
         theme['options'] = [dict(value=v,label=v) for v in ('GRAPHITE','CHRISTMAS')]
         self.assertEqual(app_settings.migrate_saved_settings(self.context,values),values)
 
+    def test_bundled_widget_gets_settings_without_background_entry(self):
+        placement = dict(type='PC_CONTROL', param=dict(payload=dict(
+            action='studioNative', params=dict(companionApp=self.package))))
+        cards = [placement, dict(type='PC_CONTROL', param='legacy')]
+        draft = dict(profiles=[dict(homeData=cards)], app_settings={self.package: dict(title='Saved')})
+        self.assertEqual(app_settings.deployment_values(self.context, draft), draft['app_settings'])
+        self.assertEqual(app_settings.deployment_values(self.context, draft, only_packages=set()), {})
+        cards.pop(0)
+        self.assertEqual(app_settings.deployment_values(self.context, draft), {})
+
     def test_background_settings_upgrade_preserves_core_and_draft_values(self):
         background = dict(id=self.package, settings={'launch': True})
         draft = dict(profiles=[], background_apps=[background])

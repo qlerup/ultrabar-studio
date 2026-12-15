@@ -4,8 +4,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.RectF;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.view.View;
@@ -19,11 +17,10 @@ import java.util.WeakHashMap;
 
 /** Live views share four compressed RAM slots. No album files are written on Core. */
 public final class PhotoSlides {
-    private static final long INTERVAL = 6000L;
+    private static final long LEGACY_INTERVAL = 6000L;
     private static final HashMap<String,byte[]> cache = new HashMap<>();
     private static final WeakHashMap<PhotoSlides,Long> visible = new WeakHashMap<>();
-    private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final RectF target = new RectF();
+    private final FrameTransition transition = new FrameTransition();
     private String album;
     private String[] photos = {};
     private int index;
@@ -69,7 +66,9 @@ public final class PhotoSlides {
         }
     }
 
-    void draw(View view, Canvas canvas, JSONObject settings) {
+    void draw(View view, Canvas canvas, JSONObject settings, JSONObject sequence) {
+        long interval = sequence == null ? LEGACY_INTERVAL :
+            Math.min(3600000, Math.max(2000, sequence.optLong("intervalMs", LEGACY_INTERVAL)));
         String selection = settings == null ? "" : settings.optString("photos", "");
         long now = SystemClock.elapsedRealtime();
         synchronized (PhotoSlides.class) {
@@ -77,6 +76,7 @@ public final class PhotoSlides {
                 album = selection;
                 photos = selection.isEmpty() ? new String[0] : selection.split(",");
                 index = 0;
+                transition.clear();
                 current = null;
             }
             visible.put(this,now);
@@ -86,17 +86,18 @@ public final class PhotoSlides {
                 if (bytes != null) {
                     Bitmap frame = BitmapFactory.decodeByteArray(bytes,0,bytes.length);
                     if (frame != null) {
+                        transition.begin(current, sequence == null ? null : sequence.optJSONObject("effect"));
                         current = frame;
                         index = next;
-                        nextAt = now + INTERVAL;
+                        nextAt = SystemClock.elapsedRealtime() + interval;
+                        if (photos.length > 1 && view.isAttachedToWindow()) view.postInvalidateDelayed(interval);
                     }
                 }
             }
         }
         canvas.drawColor(Color.BLACK);
-        if (current != null) {
-            target.set(0,0,view.getWidth(),view.getHeight());
-            canvas.drawBitmap(current,null,target,paint);
+        if (current != null && transition.draw(canvas, current, view.getWidth(), view.getHeight())) {
+            view.postInvalidateOnAnimation();
         }
     }
 }

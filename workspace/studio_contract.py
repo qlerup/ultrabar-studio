@@ -6,8 +6,11 @@ from drive_names import valid_drive
 from app_settings_contract import validate_schema, validate_value
 
 
+import program_contract
+
 MIN_VERSION = (0, 49, 0)
 SETTINGS = {
+    'homeassistant': {'hideDisplayName': ('boolean', None)},
     'clock': {'hourFormat': ('choice', {'12', '24'}), 'showSeconds': ('boolean', None), 'showDate': ('boolean', None)},
     'disk': {'drive': ('string', None)},
     **{kind: {'kind': ('choice', {'cpu', 'memory', 'gpu'})} for kind in ('cpu', 'memory', 'gpu')},
@@ -62,7 +65,7 @@ def requires_notification_runtime(widgets):
 
 
 def validate(descriptor, kind):
-    if not isinstance(descriptor, dict) or set(descriptor)-{'api', 'settings', 'help', 'connection', 'sources', 'presentation', 'layout','sounds','notifications','soundSettings','live'} or type(descriptor.get('api')) is not int or descriptor['api'] not in (1, 2):
+    if not isinstance(descriptor, dict) or set(descriptor)-{'api', 'settings', 'help', 'connection', 'sources', 'presentation', 'layout','sounds','notifications','soundSettings','live','program'} or type(descriptor.get('api')) is not int or descriptor['api'] not in (1, 2):
         raise ValueError('studio: use declarative panel API 1; code and custom transports are unsupported.')
     if not {'settings', 'connection'} & set(descriptor) and not (descriptor['api']==2 and 'layout' in descriptor):
         raise ValueError('studio: declare settings or a connection panel.')
@@ -226,7 +229,10 @@ def validate(descriptor, kind):
     if 'presentation' in descriptor:
         from widget_presentation import validate as validate_presentation
         validate_presentation(descriptor['presentation'], descriptor)
-    if len(json.dumps(descriptor, allow_nan=False).encode()) > 32768:
+    if 'program' in descriptor:
+        program_contract.validate(descriptor, kind)
+    panel = {k:v for k,v in descriptor.items() if k != 'program'}
+    if len(json.dumps(panel, allow_nan=False).encode()) > 32768:
         raise ValueError('studio: panel descriptor exceeds 32 KiB.')
     return copy.deepcopy(descriptor)
 
@@ -285,6 +291,8 @@ def apply_installed_settings(specs, records):
     for spec in specs.values():
         template = widgets.get((spec.get('packageId'), spec.get('widgetKey')), {})
         panel = template.get('studio', {})
+        for key in ('_program', '_sequence', '_feedback'):
+            spec.pop(key, None)
         if panel.get('api') != 2:
             continue
         if 'live' in panel:
@@ -301,3 +309,8 @@ def apply_installed_settings(specs, records):
             else:
                 custom[key] = validate_value(field, saved.get(key, field['default']))
         spec['packageSettings'] = custom
+        if 'program' in panel:
+            import package_program
+            if spec.get('kind') not in [template['kind'], *template.get('kindOptions', [])]:
+                raise ValueError('This placement does not match the installed widget.')
+            package_program.bind(spec, panel, template['kind'])

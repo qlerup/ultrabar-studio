@@ -234,3 +234,6 @@ body.editing>.sidebar~main>.heading,body.editing .connect-panel,body.editing #di
 .settings-tab-panel{display:grid;gap:8px;min-width:0}
 
 .photo-setting-row{display:flex;align-items:center;gap:.6rem;margin:.3rem 0}.photo-setting-thumb{width:3rem;height:2.2rem}.photo-setting-thumb img,.photo-preview img{width:100%;height:100%;object-fit:cover}.photo-preview{overflow:hidden;padding:0!important;background:black!important}
+
+.sequence-preview{display:block;position:relative;width:100%;height:100%;overflow:hidden;background:#000}
+.sequence-preview img{position:absolute;inset:0;background:#000;pointer-events:none}

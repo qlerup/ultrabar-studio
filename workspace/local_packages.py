@@ -32,6 +32,8 @@ def read_folder(server,folder):
     if kind=='corebar-widget':
         widgets=widget_package(payload)
         if manifest is None and any(w['kind']=='bambu' for w in widgets):p['compatibility']['minStudioVersion']='0.46.0'
+        if manifest is None and any('program' in w.get('studio', {}) for w in widgets):
+            p['compatibility']['minStudioVersion']='0.52.95'
         require_widget_version(widgets,p)
     if not isinstance(p.get('id'),str) or not re.fullmatch(r'[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*)+',p['id']):raise StoreError('Invalid local package ID.')
     original_id=p['id'];p['id']='local.'+original_id
@@ -43,9 +45,10 @@ def read_folder(server,folder):
         if name in original and (original[name].get('sha256')!=digest or original[name].get('size')!=len(raw)):
             raise StoreError('Local '+name+' differs from its declared checksum or size. Update manifest.json before testing.')
         p[name]=dict(url=ASSET_PREFIX+'local/'+digest+('.png' if name=='icon' else '.apk' if kind=='corebar-app' else '.json'),size=len(raw),sha256=digest)
+    p['original_id']=original_id
     p=validate_entry(p);validate_icon_bytes(raw_icon,p['icon'])
     if kind=='corebar-app':
         embedded=inspect_apk(server,root/types[kind],p)
         if isinstance(embedded,dict):p['bundledWidgets']=embedded
-    p['origin']='local';p['original_id']=original_id
+    p['origin']='local'
     return p,payload,raw_icon

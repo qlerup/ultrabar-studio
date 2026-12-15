@@ -235,7 +235,7 @@ public final class StudioCard extends View {
         folderTarget = folder ? spec.optString("target") : null;
         setClickable(folder || bambuSpec != null || homeActive);
         if (spec != null && "slideshow".equals(spec.optString("kind"))) {
-            slides.draw(this, c, spec.optJSONObject("packageSettings"));
+            slides.draw(this, c, spec.optJSONObject("packageSettings"), spec.optJSONObject("_sequence"));
             return;
         }
         if (folder) {

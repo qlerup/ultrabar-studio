@@ -35,6 +35,8 @@ Native Studio widgets currently require a root-enabled ARM32 CB01 running LineOS
 
 ## App & Plugin Store
 
+[Build one package for the PC and Core](https://github.com/qlerup/ultrabar-studio/blob/main/docs/PACKAGE-PROGRAMS.md). Apps can supply their settings, PC calculations, layouts, interaction feedback and animation tracks through one Store update.
+
 Install a supported package from **App & Plugin Store**. Widgets appear in the
 **App Store** library in Design & actions. Drag a widget into the CoreBAR preview,
 configure it and deploy. Supported Core apps can also be placed in **Background

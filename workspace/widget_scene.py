@@ -60,6 +60,9 @@ def percent(value):
     return str(round(value))+'%' if isinstance(value,(float,int)) and math.isfinite(value) else '—'
 
 def readings(spec,metrics,printer,title,now,small):
+    if 'values' in spec.get('_program', {}):
+        import package_program
+        return package_program.readings(spec, metrics, printer, title, now, small)
     kind=spec.get('kind')
     out=dict(title=title)
     if kind=='scene':
@@ -135,7 +138,7 @@ def make(layout,size,spec,metrics,printer,title,now,art=None):
     if size=='expanded' or isinstance(layout[size],dict):
         from package_panel import paint
         settings={**spec,**spec.get('packageSettings',{})}
-        values=readings(spec,metrics,printer,title,now,False)
+        values=readings(spec,metrics,printer,title,now,size=='small' and '_program' in spec)
         public_settings={k:v for k,v in settings.items() if not k.startswith('_')}
         slots=spec.get('expandedSlots',3)
         width=280*max(2,min(5,slots if type(slots) is int else 3))-20
@@ -177,7 +180,9 @@ def make(layout,size,spec,metrics,printer,title,now,art=None):
         elif op=='rect':draw.rounded_rectangle(box,radius=radius,fill=ink)
         elif op=='bar':
             draw.rounded_rectangle(box,radius=radius,fill=color(item.get('track','#344143'),settings,'#344143'))
-            amount=max(0,min(100,values.get(item['value']) or 0));end=round(w*amount/100)
+            amount=values.get(item['value'])
+            amount=max(0,min(100,amount)) if type(amount) in (float,int) else 0
+            end=round(w*amount/100)
             if end:draw.rounded_rectangle((x,y,x+end-1,y+h-1),radius=radius,fill=ink)
         elif op=='image':
             preset = spec.get('_presentation', {}).get('images', {}).get(item['value'], {})

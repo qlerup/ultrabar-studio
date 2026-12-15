@@ -35,6 +35,39 @@ class AppSettingsBrowserTests(unittest.TestCase):
             page.set_viewport_size(dict(width=390,height=900));page.screenshot(path=str(out/'app-settings-390.png'),full_page=True)
             self.assertEqual(saved['profiles'],saved['base_profiles'])
 
+    def test_album_reinstall_rebinds_tracks_without_restarting_studio(self):
+        from test_package_program import album, install
+        from test_widget_images import png
+        panel = album()
+        panel['settings']['fields'][1]['default'] = 3
+        record = dict(id='test.album', name='Test album', type='corebar-widget', version='1.0.0',
+                      widgets=install(panel)['pkg:pc']['widgets'])
+        with sync_playwright() as pw, fixture.ActionWizardTests().workspace(pw) as (page, host, *_), \
+                patch.object(server.store, 'records', return_value={'test.album:pc': record}):
+            page.emulate_media(reduced_motion='no-preference')
+            page.route('**/api/store/installed', lambda route: route.fulfill(json=dict(
+                installed=[record], widgets=server.store.templates())))
+            page.evaluate("window.dispatchEvent(new Event('studio-store-changed'))")
+            page.locator('#mode-layout').click()
+            item = page.locator('#widget-library').get_by_role('button', name='Example', exact=True)
+            item.drag_to(page.locator('#core-screen'))
+            page.get_by_label('Images', exact=True).set_input_files([
+                dict(name='a.png', mimeType='image/png', buffer=png('#123456')),
+                dict(name='b.png', mimeType='image/png', buffer=png('#abcdef'))])
+            expect(page.locator('.photo-setting-row img')).to_have_count(2)
+            def duration():
+                return page.wait_for_function('''() => {
+                    const imgs = document.querySelectorAll('#core-screen .sequence-preview img');
+                    if (imgs.length === 2) return imgs[1].getAnimations()[0]?.effect.getTiming().duration;
+                }''', timeout=8500).json_value()
+            self.assertEqual(duration(), 800)
+            expect(page.locator('#core-screen .sequence-preview img')).to_have_count(1)
+            panel['program']['core']['sequence']['effects']['first']['durationMs'] = 1270
+            record.update(version='1.1.0', widgets=install(panel)['pkg:pc']['widgets'])
+            page.evaluate("window.dispatchEvent(new Event('studio-store-changed'))")
+            self.assertEqual(duration(), 1270)
+            expect(page.locator('.photo-setting-row img')).to_have_count(2)
+
     def test_installed_widget_updates_open_panel_and_preserves_instances(self):
         import store
         panel = dict(api=2,settings=dict(api=1,fields=[dict(key='faceColor',label='Face color',type='color',default='#123456')]))

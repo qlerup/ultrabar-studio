@@ -95,9 +95,13 @@ MAX_SLIDES = 30
 MAX_SLIDE_BYTES = 24 * 1024
 
 
-def compact_slide(raw):
+def compact_slide(raw, fit="cover"):
     with Image.open(io.BytesIO(raw)) as source:
-        crop = ImageOps.fit(source.convert('RGBA'), (260, 240), Image.Resampling.LANCZOS)
+        image = source.convert('RGBA')
+        if fit == 'contain':
+            crop = ImageOps.pad(image, (260, 240), Image.Resampling.LANCZOS, color=(0, 0, 0, 255))
+        else:
+            crop = ImageOps.fit(image, (260, 240), Image.Resampling.LANCZOS)
     slide = Image.new('RGB', crop.size)
     slide.paste(crop, mask=crop.getchannel('A'))
     for quality in (85, 72, 60, 45, 30):

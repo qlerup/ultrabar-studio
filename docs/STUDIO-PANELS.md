@@ -1,5 +1,7 @@
 # App-owned Studio panels (API 1)
 
+See [One package for the PC and Core](PACKAGE-PROGRAMS.md) for Studio 0.52.95+ calculations, keyframe animations, provider controls and signed desktop activity rules.
+
 For signed apps that supply live data to their own widgets, see [Live widget API 1](LIVE-WIDGETS.md). Studio 0.52.92+ supports per-card settings, protected connections and expandable layouts on Windows and Ubuntu.
 
 Requires Studio 0.49.0. A native widget may declare a `studio` object in its

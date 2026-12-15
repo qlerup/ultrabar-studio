@@ -246,6 +246,7 @@ class NativeWidgets:
         self.printer_actions = {}
         self.presentations = {}
         self.layouts = {}
+        self.media_sources = {}
         self.alert_panels = {}
         self.live_bindings = {}
 
@@ -323,7 +324,9 @@ class NativeWidgets:
         layouts = {key:layout for key,spec in specs.items() if (layout:=widget_scene.installed(spec,records))}
         alert_panels = {(record.get('id'), widget.get('id')): widget.get('studio', {})
                         for record in records.values() for widget in record.get('widgets', [])}
+        import package_program
         studio_contract.apply_installed_settings(specs, records)
+        sources = package_program.media(specs)
         presentations = widget_presentation.bindings(specs, records) if specs else {}
         with self.lock:
             if self.thread and self.thread.is_alive() and (target != self.target or self.stop.is_set()):
@@ -335,6 +338,7 @@ class NativeWidgets:
             self.compact_profiles = compact_profiles or {}
             self.presentations = presentations
             self.layouts = layouts
+            self.media_sources = sources
             import live_widgets
             self.live_bindings = {k: match for k, s in specs.items()
                                   if (match := live_widgets.binding(records, s))}
@@ -391,6 +395,7 @@ class NativeWidgets:
                     with self.lock:
                         specs, presentations, layouts, alert_panels = self.specs, self.presentations, self.layouts, self.alert_panels
                         live_bindings = self.live_bindings
+                        albums = self.media_sources
                     if previous_bindings is not live_bindings:
                         interactions = Interactions()
                         previous_bindings = live_bindings
@@ -458,8 +463,6 @@ class NativeWidgets:
                         pid = new_pid
                     # Only serve photos explicitly selected on this Core. Core keeps at most
                     # four JPEGs in memory and requests only missing entries on rotation.
-                    albums = {h for spec in specs.values() if spec.get('kind') == 'slideshow'
-                              for h in spec.get('packageSettings', {}).get('photos', '').split(',') if h}
                     if albums and session_ready.is_set():
                         import widget_images
                         request = call_runtime('slide_request')
@@ -467,7 +470,8 @@ class NativeWidgets:
                         for photo in request.get('missing', [])[:4]:
                             if isinstance(photo, str) and photo in albums:
                                 try:
-                                    jpeg = widget_images.compact_slide(widget_images.read_picture(self.server, photo))
+                                    digest, fit = albums[photo]
+                                    jpeg = widget_images.compact_slide(widget_images.read_picture(self.server, digest), fit)
                                 except (ValueError, OSError):
                                     continue
                                 incoming[photo] = base64.b64encode(jpeg).decode('ascii')
@@ -525,6 +529,8 @@ class NativeWidgets:
                             offline['model']=printers.get(spec.get('printerId'),{}).get('model','')
                             for size in layout:
                                 spec['_scene'][size+'Offline']=widget_scene.make(layout,size,dict(spec,haState=None) if spec.get('kind')=='homeassistant' else spec,{},offline,title,stamp)
+                    for widget in widgets.values():
+                        widget.pop('_program', None)
                     scene_images=widget_scene.compact_frames(widgets)
                     state = dict(sequence=uuid.uuid4().hex, widgets=widgets, metrics=metrics,
                                  printers=printers, printerImages=images, sceneImages=scene_images)

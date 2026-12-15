@@ -17,7 +17,7 @@
   }catch{}
   let selectedControl='', inputChoices=[], actionType='', actionChoiceItems=[], editingActionIndex=null, insertActionIndex=null, actionSaving=false;
   const pcWidgetForms=new Map();
-  const appSettingsDefs=new Map();
+  const appSettingsDefs=new Map(), desktopBindings=new Map();
   const studioBindings=new Map();
   const packageUI=window.studioPackageUI.create({api,onConnectionsChange:()=>{if(draft){renderCanvas();renderProperties();}},onError:text=>message(text,true)});
   const picturePrefix='/sdcard/Android/data/com.ultrabar.launch/files/studio-icons/';
@@ -166,7 +166,11 @@
   async function loadStorePresets(){
     try{
       const data=await(await api('/api/store/installed')).json();
-      appSettingsDefs.clear();for(const p of data.installed||[])if(p.settings&&p.android?.packageId)appSettingsDefs.set(p.android.packageId,{name:p.name,schema:p.settings});
+      appSettingsDefs.clear();desktopBindings.clear();
+      for(const p of data.installed||[]){
+        if(p.settings&&p.android?.packageId)appSettingsDefs.set(p.android.packageId,{name:p.name,schema:p.settings});
+        if(p.desktop&&p.android?.packageId)desktopBindings.set(p.android.packageId,p.desktop);
+      }
       studioBindings.clear();
       for(const widget of data.widgets||[]){const descriptor=widget._studio||widget.studio;if(descriptor)studioBindings.set(widget._storePackage+':'+widget.id,{packageId:widget._storePackage,widgetKey:widget.id,kind:widget.kind,kindOptions:widget.kindOptions,version:widget._storeVersion,rendererFields:widget._rendererFields,descriptor});}
       storeIconByPackage.clear();storeIconByApp.clear();
@@ -539,10 +543,10 @@
   function studioBinding(spec){
     return studioBindings.get(spec.packageId+':'+spec.widgetKey)||[...studioBindings.values()].find(b=>b.packageId===spec.packageId&&(b.kind===spec.kind||b.kindOptions?.includes(spec.kind)));
   }
-  function renderPhotoPicker(panel,field,value,changed){
+  function renderPhotoPicker(panel,field,value,changed,removeLabel='Remove photo'){
     const photos=value ? value.split(',') : [];
     const label=el('label','property-field',field.label), input=el('input');
-    input.type='file'; input.multiple=true; input.accept='image/jpeg,image/png,image/webp';
+    input.type='file'; input.setAttribute('aria-label',field.label); input.multiple=true; input.accept='image/jpeg,image/png,image/webp';
     label.append(input);
     if(field.help)label.append(el('small','muted',field.help));
     panel.append(label);
@@ -585,7 +589,7 @@
     photos.forEach((hash,i)=>{
       const row=el('div','photo-setting-row'),thumb=el('span','photo-setting-thumb');
       showShortcutPicture('/api/pc/images/'+hash,thumb);
-      row.append(thumb,button('Remove photo '+(i+1),()=>changed(photos.filter((_,index)=>index!==i).join(','))));
+      row.append(thumb,button(removeLabel+' '+(i+1),()=>changed(photos.filter((_,index)=>index!==i).join(','))));
       panel.append(row);
     });
   }
@@ -596,7 +600,9 @@
     const update=(key,value)=>change(()=>{spec[key]=value;if(descriptor.sources?.[key]==='pc.drives')delete spec.drives;});
     const picker=target=>packageUI.picker(target,binding,spec,update);
     if(descriptor.connection && !descriptor.connection.tab)picker(panel);
-    const fieldOptions={photos:renderPhotoPicker,sources:descriptor.sources,metrics:pcMetrics,prefix:'widget-setting',
+    const pc=descriptor.program?.pc;
+    const fieldOptions={photos:(...args)=>renderPhotoPicker(...args,pc?.album?.removeLabel),
+      allDrivesLabel:pc?.drives?.allLabel,sources:descriptor.sources,metrics:pcMetrics,prefix:'widget-setting',
       owner:JSON.stringify([binding.packageId,binding.widgetKey]),beforeTab:(target,id)=>{
         if(descriptor.connection?.tab===id)picker(target);
       }};
@@ -677,6 +683,8 @@
     panel.replaceChildren(el('h3','','Background app settings'),el('span','badge','NO BAR SPACE'),el('h4','',app.name));
     if(appSettingsDefs.has(app.id)){
       renderAppSettings(app.id,panel);
+    }else if(desktopBindings.get(app.id)?.presence){
+      panel.append(el('p','muted',desktopBindings.get(app.id).help));
     }else if(app.id===pcStandbyId){
       panel.append(el('p','muted','Deploy connects PC Standby to Studio automatically. Core sleeps when Studio stops answering and wakes when it reconnects.'));
     }else if(app.id===screenSyncId){
@@ -689,6 +697,8 @@
     panel.append(button('Remove background app',()=>change(()=>{draft.background_apps.splice(backgroundIndex,1);backgroundIndex=-1;}),'danger-quiet'),el('p','muted','Changes apply on Deploy. Removing an app here stops its background operation on the next Deploy; the Android app remains installed.'));
   }
   function renderAppSettings(packageId,panel){
+    const desktop=desktopBindings.get(packageId);
+    if(desktop)panel.append(el('p','muted',desktop.help));
     const definition=appSettingsDefs.get(packageId);if(!definition)return;
     const section=el('section','app-settings-form');section.append(el('h4','',definition.name+' settings'));
     const defaults=Object.fromEntries(definition.schema.fields.map(f=>[f.key,f.default]));
@@ -698,7 +708,7 @@
     section.append(el('p','muted',draft.app_settings?.[packageId]?'Saved in this draft. Settings apply to this app across all profiles after Deploy.':'Defaults are shown. Read from Core to load the app’s current settings before editing.'));
     window.studioPackageUI.fields(section,definition.schema,values,(key,value)=>{
       change(()=>{draft.app_settings??={};draft.app_settings[packageId]={...values,[key]:value};});
-    },{prefix:'app-setting',owner:packageId});
+    },{prefix:'app-setting',owner:packageId,activity:desktop?.activity?.bindings});
     const read=button('Read settings from Core',()=>operation(async()=>{
       const device=draft.device_id;
       const data=await(await api('/api/editor/app-settings/read',{method:'POST',body:JSON.stringify({device_id:device,package:packageId})})).json();
@@ -907,6 +917,11 @@
     const spec=nativeSpec(w);card.classList.add('native-preview');card.style.backgroundColor=w.bgColor||'#192325';card.style.color=spec.textColor||'#eef6f2';card.style.setProperty('--widget-accent',spec.accent);
     if(spec.kind==='slideshow'){
       card.replaceChildren();card.classList.add('photo-preview');
+      const descriptor=studioBinding(spec)?.descriptor;
+      if(descriptor?.program?.core?.sequence){
+        window.sequencePreview(card,descriptor,spec.packageSettings||{},hash=>pictureUrl('/api/pc/images/'+hash));
+        return;
+      }
       const hash=spec.packageSettings?.photos?.split(',')[0];
       if(hash)showShortcutPicture('/api/pc/images/'+hash,card);
       return;
@@ -1018,10 +1033,13 @@
     if(spec.action&&!state.touched&&state.actionId!==spec.action.id){state.target=spec.action.target;state.actionId=spec.action.id;}
     return state;
   }
+  function pictureUrl(path){
+    if(!libraryIconCache.has(path))libraryIconCache.set(path,api(path).then(r=>r.blob()).then(b=>URL.createObjectURL(b)).catch(error=>{libraryIconCache.delete(path);throw error;}));
+    return libraryIconCache.get(path);
+  }
   async function showShortcutPicture(path,box){
     try{
-      if(!libraryIconCache.has(path))libraryIconCache.set(path,api(path).then(r=>r.blob()).then(b=>URL.createObjectURL(b)).catch(error=>{libraryIconCache.delete(path);throw error;}));
-      const url=await libraryIconCache.get(path);if(!box.isConnected)return;
+      const url=await pictureUrl(path);if(!box.isConnected)return;
       const img=el('img');img.src=url;img.alt='';img.draggable=false;box.replaceChildren(img);
     }catch(_){/* Keep the shortcut initial if its picture is unavailable. */}
   }
@@ -1312,38 +1330,38 @@
     update();
   }
   let haCatalog = null;
-  function haSettings(panel, spec){
+  function haSettings(panel, spec, picker){
     const box=el('section','property-field'), status=el('p','muted');
     const hide=el('input');hide.type='checkbox';hide.checked=spec.hideDisplayName===true;
     hide.onchange=()=>change(()=>spec.hideDisplayName=hide.checked);
-    const toggle=el('label','property-field','Hide display name');toggle.prepend(hide);panel.append(toggle,box);
+    const toggle=el('label','property-field','Hide display name');toggle.prepend(hide);if(!picker)panel.append(toggle);panel.append(box);
     function draw(){
       box.replaceChildren();
       const url=el('input'), tokenInput=el('input');
       url.type='url'; url.placeholder='http://homeassistant.local:8123'; url.value=haCatalog?.url||'';
       tokenInput.type='password'; tokenInput.autocomplete='new-password';
       function label(text,input){input.setAttribute('aria-label',text);const tag=el('label','property-field',text);tag.append(input);box.append(tag);}
-      label('Home Assistant URL',url); label('Access token',tokenInput);
-      box.append(button('Connect',async()=>{await load({method:'POST',body:JSON.stringify({url:url.value,token:tokenInput.value})});}),
-                 button('Refresh entities',()=>load()),status);
+      label(picker?.url??'Home Assistant URL',url); label(picker?.token??'Access token',tokenInput);
+      box.append(button(picker?.connect??'Connect',async()=>{await load({method:'POST',body:JSON.stringify({url:url.value,token:tokenInput.value})});}),
+                 button(picker?.refresh??'Refresh entities',()=>load()),status);
       const rows=haCatalog?.entities||[];
       function select(text,options,value,apply){
         const input=el('select');input.add(new Option('Choose…',''));
         for(const [id,name] of options)input.add(new Option(name,id));
         input.value=value||'';input.onchange=()=>change(()=>apply(input.value));label(text,input);
       }
-      select('Entity type',[...new Set(rows.map(r=>r.domain))].sort().map(d=>[d,d]),spec.haDomain,d=>{
+      select(picker?.group??'Entity type',[...new Set(rows.map(r=>r.domain))].sort().map(d=>[d,d]),spec.haDomain,d=>{
         spec.haDomain=d;delete spec.entityId;delete spec.haConnection;delete spec.haEntityName;
       });
-      select('Entity',rows.filter(r=>r.domain===spec.haDomain).map(r=>[r.entity_id,r.name+' · '+r.entity_id]),spec.entityId,id=>{
+      select(picker?.item??'Entity',rows.filter(r=>r.domain===spec.haDomain).map(r=>[r.entity_id,r.name+' · '+r.entity_id]),spec.entityId,id=>{
         spec.entityId=id;spec.haConnection=haCatalog.connection;spec.haEntityName=homeRow(spec)?.name||'';
       });
-      if(spec.entityId&&!rows.some(r=>r.entity_id===spec.entityId))status.textContent='Selected entity is unavailable.';
+      if(spec.entityId&&!rows.some(r=>r.entity_id===spec.entityId))status.textContent=picker?.unavailable??'Selected entity is unavailable.';
     }
     async function load(options){
       status.textContent='Connecting…';
       try {const data=await(await api('/api/home-assistant/catalog',options)).json();
-        haCatalog=data;if(!box.isConnected)return;status.textContent=data.connection?'Connected':'Enter your Home Assistant connection.';
+        haCatalog=data;if(!box.isConnected)return;status.textContent=data.connection?'Connected':(picker?.empty??'Enter your Home Assistant connection.');
         draw();renderCanvas();syncHomeNameField();
       } catch(error){status.textContent=error.message;}
     }
@@ -1370,7 +1388,8 @@
       }
       return;
     }
-    const packagePanel=spec&&spec.kind!=='homeassistant'&&studioBinding(spec)?.descriptor.api===2;
+    const entityPicker=spec&&studioBinding(spec)?.descriptor.program?.pc?.entityPicker;
+    const packagePanel=spec&&(spec.kind!=='homeassistant'||entityPicker)&&studioBinding(spec)?.descriptor.api===2;
     panel.append(el('span','badge',spec?'Studio widget':shortcut?(shortcut.kind==='url'?'Website':'PC app'):w.type));
     if(spec?.kind==='homeassistant'){
       const nameField=field('Display name',homeTitle(w,spec,homeRow(spec)),v=>change(()=>{
@@ -1383,18 +1402,20 @@
       if(!packagePanel)panel.append(field('Text color',spec.textColor||'#eef6f2',v=>change(()=>spec.textColor=v),'color'),field('Accent color',spec.accent,v=>change(()=>spec.accent=v),'color'));
       if(spec.packageId)panel.append(el('p','muted','Store package: '+spec.packageId+' / '+spec.packageVersion));
       if(spec.kind==='homeassistant'){
-        haSettings(panel,spec);
-        if(studioBinding(spec)?.descriptor.settings?.tabs)renderPackageSettings(panel,spec,w);
+        haSettings(panel,spec,entityPicker);
+        if(entityPicker||studioBinding(spec)?.descriptor.settings?.tabs)renderPackageSettings(panel,spec,w);
       }
       else renderPackageSettings(panel,spec,w);
       if(spec.kind==='bambu'||studioBinding(spec)?.descriptor.layout?.expanded){
         const unfold=button('Preview unfolded widget',()=>showBambuUnfolded(w));
         unfold.setAttribute('aria-haspopup','dialog');panel.append(unfold);
       }
-      panel.append(el('p','muted',studioBinding(spec)?.descriptor.live?'Save and Deploy to Core. Keep Studio connected for live updates.':spec.kind==='homeassistant'?'Keep Studio connected to read and control this entity on Core.':spec.kind==='bambu'?'The preview shows live readings when the selected printer is connected. Save and Deploy to apply this widget to Core.':'Preview shows sample data. Save and Deploy to show this widget on Core. Keep Studio running for live PC data.'));
+      const descriptor=studioBinding(spec)?.descriptor;
+      if(!descriptor?.help)panel.append(el('p','muted',descriptor?.live?'Save and Deploy to Core. Keep Studio connected for live updates.':spec.kind==='homeassistant'?'Keep Studio connected to read and control this entity on Core.':spec.kind==='bambu'?'The preview shows live readings when the selected printer is connected. Save and Deploy to apply this widget to Core.':'Preview shows sample data. Save and Deploy to show this widget on Core. Keep Studio running for live PC data.'));
     }else panel.append(field('Icon size (%)',w.iconScale??100,v=>{const n=Number(v);if(Number.isInteger(n)&&n>=0&&n<=200)change(()=>w.iconScale=n);else message('Icon size must be 0-200.',true);},'number'));
     if(shortcut)renderPcWidgetSettings(w,panel);
     if(w.type==='APPS')renderAppSettings(w.id,panel);
+    else if(spec?.companionApp&&desktopBindings.has(spec.companionApp))renderAppSettings(spec.companionApp,panel);
     if(w.type==='APPS'&&draft.app_settings?.[w.id])panel.append(button('Forget draft app settings',()=>change(()=>delete draft.app_settings[w.id]),'danger-quiet'));
     panel.append(button('Remove from Core',()=>change(()=>{removePlacement(current(),w.id);current().homeData.splice(widgetIndex,1);widgetIndex=Math.max(0,widgetIndex-1);}), 'danger-quiet'));
     if(w.type==='PC_CONTROL'&&!nativeSpec(w)&&!shortcut)panel.append(el('p','muted','PC actions require Studio or their original PC software to be connected.'));

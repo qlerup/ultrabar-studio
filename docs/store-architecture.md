@@ -1,8 +1,10 @@
 # Store delivery and integrated widgets
 
+See [One package for the PC and Core](PACKAGE-PROGRAMS.md) for Studio 0.52.95+ calculations, keyframe animations, provider controls and signed desktop activity rules.
+
 For signed apps that supply live data to their own widgets, see [Live widget API 1](LIVE-WIDGETS.md). Studio 0.52.92+ supports per-card settings, protected connections and expandable layouts on Windows and Ubuntu.
 
-Studio 0.20 reads the owner-reviewed main-branch catalog in qlerup/ultrabar-store.
+Studio reads the generated catalog branch in qlerup/ultrabar-store.
 Opening the store, Refresh and a visible one-minute timer fetch new entries.
 Installing rechecks the selected ID/version/hash against that catalog. Downloads
 are bounded and pinned to versioned official GitHub release assets by SHA-256
@@ -12,7 +14,7 @@ and byte size. Package updates do not silently change placed widgets or drafts.
 
 The package is declarative JSON: widgetApi 1, runtime studio-native-v1 and a
 list of widget definitions with stable IDs, kind, name and default settings.
-Supported kinds are clock, cpu, memory, gpu and disk. Clock adds hourFormat,
+Supported kinds include clock, cpu, memory, gpu, disk, scene, slideshow, homeassistant and bambu. Clock adds hourFormat,
 showSeconds and showDate. Names and colors are editable in the existing panel;
 disk uses the existing drive selector. No submitted code is executed.
 
@@ -38,12 +40,11 @@ remove it from Core. No destructive package-uninstall action changes profiles.
 corebar-app installs a standalone APK using fixed ADB install -r arguments.
 The app checks metadata, permissions, signer identity, device identity/API/ABI,
 size and hash. Android verifies the cryptographic signature. No silent uninstall
-or downgrade is used. These apps are separate from integrated widget packages.
+or downgrade is used. One signed APK may also contain its PC settings, desktop rules and native widgets.
 
 studio-plugin is the legacy declarative preset format (pluginApi 1). Executable
 Windows plugins, arbitrary renderer DEX packages, custom remote scripts and ZIP
-extraction are not supported. APK submissions currently require manual review;
-the new contributor bot only accepts integrated corebar-widget submissions.
+extraction are not supported. The Store validates declarative packages and signed APKs.
 
 ## Review and publication
 
@@ -59,7 +60,7 @@ the token used to update one PR comment. Checks cover required files, metadata,
 compatibility, supported fields, immutable source reference, unique IDs, local
 hash/size and equality with the published artifact. New commits rerun checks;
 workflow_dispatch accepts a PR number for manual reruns. Ready for approval is
-reported only when publication checks pass. Human review and merge remain final.
+reported only when publication checks pass. New packages require human review. Eligible updates from the registered owner can merge automatically after validation.
 The bot cannot prove license ownership, visual quality or physical Core behavior.
 
 ## Compatibility and persistence

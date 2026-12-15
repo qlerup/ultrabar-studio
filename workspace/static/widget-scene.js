@@ -69,7 +69,7 @@ window.widgetScene=(()=>{
           left:(bounds.left+(x+w/2)*sx-diameter/2)+'px',top:(bounds.top+(y+h/2)*sy-diameter/2)+'px',
           width:diameter+'px',height:diameter+'px',zIndex:'10'});
         document.body.append(dot);
-        const motion=dot.animate([{transform:'scale(.48)',opacity:.38},{transform:'scale(.98)',opacity:0}],260);
+        const motion=dot.animate([{transform:'scale(.48)',opacity:.38},{transform:'scale(.98)',opacity:0}],frame.pulseMs??260);
         const cancel=()=>motion.cancel();
         canvas.addEventListener('pointercancel',cancel,{once:true});
         motion.onfinish=motion.oncancel=()=>{dot.remove();canvas.removeEventListener('pointercancel',cancel);};

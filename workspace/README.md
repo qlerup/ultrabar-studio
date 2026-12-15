@@ -1,4 +1,10 @@
-# UltraBar Studio — 0.52.94 for Windows and Ubuntu
+# UltraBar Studio — 0.52.95 for Windows and Ubuntu
+
+## 0.52.95 update
+
+Apps can now supply their own PC calculations, image processing, animation tracks and Core feedback in one Store package. Signed Core apps can include opt-in desktop activity rules. Studio shows the supported executable names before installation and in settings. No additional desktop helper is needed for apps using these rules.
+
+Update Studio first, install the new app versions from the Store and choose **Deploy to Core**. Existing packages keep their current behavior. See the [package development guide](https://github.com/qlerup/ultrabar-studio/blob/main/docs/PACKAGE-PROGRAMS.md).
 
 ## 0.52.94 update
 

@@ -1,14 +1,17 @@
 """One reviewed APK may supply declarative templates for trusted native renderers."""
 import json,zipfile
+import program_contract
 from studio_contract import requires_sound_settings, requires_settings_tabs, requires_notification_runtime, requires_press_feedback, requires_card_text_alignment
 
 def validate(manifest,parse):
+    program_contract.validate_desktop(manifest)
     if 'bundledWidgets' not in manifest:return []
     if manifest.get('type')!='corebar-app':raise ValueError('bundledWidgets requires a corebar-app package.')
     if tuple(map(int,manifest.get('compatibility',{}).get('minStudioVersion','0.0.0').split('.')))<(0,46,0):raise ValueError('Bundled native widgets require Studio 0.46.0+.')
     descriptor=manifest['bundledWidgets']
     if not isinstance(descriptor,dict):raise ValueError('bundledWidgets must be a widget.json object.')
     templates=parse(json.dumps(descriptor).encode())
+    program_contract.require_version(templates, tuple(map(int, manifest['compatibility']['minStudioVersion'].split('.'))))
     if any('desktop' in w.get('studio',{}).get('live',{}) for w in templates):
         raise ValueError('Desktop sources require a standalone widget.')
     if any('live' in w.get('studio', {}) for w in templates) and tuple(map(int,manifest['compatibility']['minStudioVersion'].split('.'))) < (0,52,92):
@@ -46,6 +49,7 @@ def validate(manifest,parse):
     return templates
 
 def inspect_apk(path,manifest):
+    program_contract.inspect_desktop(path,manifest)
     with zipfile.ZipFile(path) as archive:
         matches=[i for i in archive.infolist() if i.filename=='assets/ultrabar-widgets.json']
         if not matches and 'bundledWidgets' not in manifest:return None

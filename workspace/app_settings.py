@@ -88,6 +88,15 @@ def deployment_values(server, draft, only_packages=None):
     background = draft.get('background_apps', [])
     placed = {widget['id'] for profile in draft['profiles'] for widget in profile['homeData'] if widget['type'] == 'APPS'}
     requested = placed | {app['id'] for app in background}
+    # A bundled card remains a placement even when the background chip was removed.
+    for profile in draft['profiles']:
+        for widget in profile['homeData']:
+            param = widget.get('param')
+            payload = param.get('payload') if isinstance(param, dict) else None
+            if isinstance(payload, dict) and payload.get('action') == 'studioNative':
+                spec = payload.get('params')
+                if isinstance(spec, dict) and isinstance(spec.get('companionApp'), str):
+                    requested.add(spec['companionApp'])
     if only_packages is not None:
         requested &= only_packages
     values = {key: settings for key, settings in draft.get('app_settings', {}).items() if key in requested}

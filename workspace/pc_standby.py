@@ -80,6 +80,7 @@ class Standby:
         for device, item in data.items():
             if (not device or not isinstance(item, dict)
                     or not isinstance(item.get('key'), str) or not HEX_KEY.fullmatch(item['key'])
+                    or item.get('reconnectSeconds', 5) not in (5, 10, 15, 20)
                     or self.server.validate_target(item.get('target')) != item['target']):
                 raise ValueError('Invalid PC Standby settings')
         return data
@@ -122,6 +123,7 @@ class Standby:
 
     def reconnect(self):
         server = self.server
+        retry_at = {}
         while not self.stop.wait(5):
             try:
                 with self.lock:
@@ -129,7 +131,12 @@ class Standby:
             except (OSError, ValueError):
                 logging.warning('PC Standby pairings could not be read')
                 continue
+            retry_at = {key: when for key, when in retry_at.items() if key in pairs}
             for device, item in pairs.items():
+                now = time.monotonic()
+                if now < retry_at.get(device, 0):
+                    continue
+                retry_at[device] = now + item.get('reconnectSeconds', 5)
                 if self.stop.is_set():
                     return
                 snapshot = server.connection.get('snapshot') or {}
@@ -196,6 +203,10 @@ class Standby:
             self.start()
             key = current['key'] if current else secrets.token_hex(32)
             pairs[device] = dict(target=target, key=key)
+            package = server.store.dependencies().get(PACKAGE_ID, {})
+            if 'presence' in package.get('desktop', {}):
+                validate_identity(package)
+                pairs[device]['reconnectSeconds'] = package['desktop']['presence']['reconnectSeconds']
             server.adb('-s', target, 'shell', 'am', 'force-stop', PACKAGE_ID)
             server.adb('-s', target, 'shell', 'cmd', 'appops', 'set', PACKAGE_ID, 'WRITE_SETTINGS', 'allow')
             server.adb('-s', target, 'shell', 'dpm', 'set-active-admin', PACKAGE_ID + '/.StandbyAdmin')

@@ -48,5 +48,9 @@ class SettingsContractTests(unittest.TestCase):
       A: android:permission(0x01010006)="android.permission.DUMP"
 '''
         validate_receiver(xml,'dk.test.app')
+        xml_child = xml.replace('      A: android:permission', '      E: meta-data\n        A: android:permission')
+        with self.assertRaises(ValueError):
+            validate_receiver(xml_child,'dk.test.app')
+        validate_receiver(xml + '      E: intent-filter\n        E: action\n          A: android:name=".TEST"', 'dk.test.app')
         for bad in [xml.replace('0xffffffff','0x0'),xml.replace('android.permission.DUMP','normal'),xml.replace('.StudioSettingsReceiver','.Other')]:
             with self.assertRaises(ValueError):validate_receiver(bad,'dk.test.app')

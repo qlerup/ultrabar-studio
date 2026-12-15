@@ -241,6 +241,10 @@ def widget_package(raw):
 
 
 def require_widget_version(widgets,manifest):
+    try:
+        studio_contract.program_contract.require_version(widgets, valid_version(manifest['compatibility']['minStudioVersion']))
+    except ValueError as exc:
+        raise StoreError(str(exc)) from exc
     if any({'swipe','changes'}.intersection(w.get('studio',{}).get('live',{})) or
            any('.0.' in path for path in w.get('studio',{}).get('live',{}).get('desktop',{}).get('metrics',{}).values())
            for w in widgets) and valid_version(manifest['compatibility']['minStudioVersion']) < (0,52,94):
@@ -335,7 +339,10 @@ def inspect_apk(server,path,entry):
         if entry.get('settings'):
             manifest=subprocess.run([str(server.AAPT),'dump','xmltree',str(path),'AndroidManifest.xml'],capture_output=True,timeout=15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             if manifest.returncode:raise StoreError('Could not inspect the app settings receiver.')
-            app_settings_contract.validate_receiver(manifest.stdout.decode('utf-8',errors='replace'),entry['android']['packageId'])
+            xml = manifest.stdout.decode('utf-8',errors='replace')
+            app_settings_contract.validate_receiver(xml,entry['android']['packageId'])
+            if 'activity' in entry.get('desktop', {}):
+                app_settings_contract.validate_receiver(xml,entry['android']['packageId'],'StudioActivityReceiver')
         package=re.search(r"^package: name='([^']+)' versionCode='([0-9]+)'",info,re.M)
         sdk=re.search(r"^sdkVersion:'([0-9]+)'",info,re.M)
         permissions=set(re.findall(r"^uses-permission(?:-sdk-[0-9]+)?: name='([^']+)'",info,re.M))
@@ -603,6 +610,8 @@ class Store:
                 if local:record.update(origin='local',original_id=p['original_id'],description=p['description'],license=p['license'],compatibility=p['compatibility'])
                 if p.get('icon'):record['icon']=copy.deepcopy(p['icon'])
                 if p.get('settings'):record['settings']=copy.deepcopy(p['settings'])
+                if p.get('desktop'):
+                    record['desktop'] = copy.deepcopy(p['desktop'])
                 if p.get('bundledWidgets'):
                     record['bundledWidgets']=copy.deepcopy(p['bundledWidgets'])
                     record['widgets']=bundle_contract.validate(p,widget_package)
@@ -854,7 +863,10 @@ def register_store(server):
             return jsonify(widget_scene.make(layout,body['size'],spec,{},{},str(body.get('title',''))[:100],stamp))
         if spec.get('kind')=='homeassistant':
             server.ha_bridge.attach({'preview':spec})
-            return jsonify(widget_scene.make(layout,body['size'],spec,{},{},str(body.get('title',''))[:100],stamp))
+            frame = widget_scene.make(layout,body['size'],spec,{},{},str(body.get('title',''))[:100],stamp)
+            if '_feedback' in spec:
+                frame['pulseMs'] = spec['_feedback']['pulseMs']
+            return jsonify(frame)
         metrics=server.companion.metrics.sample()
         printers=server.bambu.sample() if spec.get('kind')=='bambu' else {}
         printer=printers.get(spec.get('printerId'),{})

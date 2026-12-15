@@ -568,6 +568,9 @@ register_pc(sys.modules[__name__])
 from native_widgets import NativeWidgets
 native_widgets = NativeWidgets(sys.modules[__name__])
 
+from desktop_activity import ActivityMonitor
+activity_monitor = ActivityMonitor(sys.modules[__name__])
+
 from pc_standby import Standby
 pc_standby = Standby(sys.modules[__name__])
 
@@ -588,7 +591,9 @@ if __name__ == '__main__':
     from waitress import serve
     print('UltraBar Studio: http://127.0.0.1:8741', flush=True)
     pc_standby.start()
+    activity_monitor.start()
     try:
         serve(app, host='127.0.0.1', port=8741, threads=4)
     finally:
         pc_standby.close()
+        activity_monitor.stop.set()

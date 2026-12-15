@@ -65,6 +65,7 @@ class Studio(Gtk.Application):
         self.host = f"127.0.0.1:{self.http.effective_port}"
         server.app.config["ALLOWED_HOSTS"] = {self.host}
         server.pc_standby.start()
+        server.activity_monitor.start()
         threading.Thread(target=self.http.run, daemon=True).start()
         self.window = Gtk.ApplicationWindow(application=self, title="UltraBar Studio")
         self.window.set_default_size(1200, 800)
@@ -129,6 +130,7 @@ class Studio(Gtk.Application):
     def do_shutdown(self):
         if self.http:
             server.pc_standby.close()
+            server.activity_monitor.stop.set()
             server.native_widgets.stop.set()
             server.bambu.close()
             server.companion.stop.set()

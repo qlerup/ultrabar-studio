@@ -107,18 +107,21 @@ def inspect_apk(path,schema):
     except (OSError,KeyError,zipfile.BadZipFile,ValueError) as exc:
         raise ValueError('app.apk: missing or mismatched assets/studio-settings.json. Fix: package the exact reviewed settings schema in the APK assets and rebuild.') from exc
 
-def validate_receiver(xml,package_id):
-    nodes=[];current=None;level=0
+def validate_receiver(xml,package_id,receiver='StudioSettingsReceiver'):
+    nodes=[];current=None
     for line in xml.splitlines():
         element=re.match(r'(\s*)E: ([\w-]+)',line)
         if element:
-            indent=len(element[1])
-            if current is not None and indent<=level:current=None
-            if element[2]=='receiver':current={};nodes.append(current);level=indent
+            # Receiver attributes precede all child elements in aapt xmltree.
+            # Never take a name, permission or exported flag from a child.
+            current=None
+            if element[2]=='receiver':current={};nodes.append(current)
         match=re.match(r'\s*A: android:([\w-]+)(?:\(0x[0-9a-f]+\))?=(.*)',line)
         if match and current is not None:current[match[1]]=match[2]
     for node in nodes:
         name=re.match(r'"([^"]+)"',node.get('name',''))
-        if name and name[1] in ('.StudioSettingsReceiver',package_id+'.StudioSettingsReceiver'):
+        if name and name[1] in ('.'+receiver,package_id+'.'+receiver):
             if re.match(r'\(type 0x12\)0xffffffff\b',node.get('exported','')) and node.get('permission','').startswith('"android.permission.DUMP"') and not re.match(r'\(type 0x12\)0x0\b',node.get('enabled','')):return
+    if receiver == 'StudioActivityReceiver':
+        raise ValueError('Activity monitoring requires an exported .StudioActivityReceiver protected by android.permission.DUMP.')
     raise ValueError('AndroidManifest.xml: settings API 1 requires an enabled .StudioSettingsReceiver, exported=true and permission=android.permission.DUMP. Fix: copy the receiver declaration in APP-SETTINGS.md; arbitrary components/transports are not supported.')

@@ -52,14 +52,19 @@ window.studioPackageUI=(()=>{
         options.photos(panel,field,value,next=>changed(field.key,next));
         continue;
       }
-      const source=sources[field.key],choices=source==='pc.drives'?[{value:'all',label:'All drives (2 at a time)'},...[...new Set([...(metrics.disks||[]).map(d=>d.name),value].filter(v=>v&&v!=='all'))].map(value=>({value,label:value.replace(/\\$/, '')}))]:field.options;
+      const source=sources[field.key],choices=source==='pc.drives'?[{value:'all',label:options.allDrivesLabel??'All drives (2 at a time)'},...[...new Set([...(metrics.disks||[]).map(d=>d.name),value].filter(v=>v&&v!=='all'))].map(value=>({value,label:value.replace(/\\$/, '')}))]:field.options;
       const wrap=node('label','property-field'+(field.type==='boolean'?' app-setting-toggle':''),field.label),input=node(choices?'select':'input');
       input.id=prefix+'-'+field.key;input.dataset.setting=field.key;if(prefix==='app-setting')input.dataset.appSetting=field.key;
       if(choices){for(const choice of choices)option(input,choice.value,choice.label);input.value=value;}
       else if(field.type==='boolean'){input.type='checkbox';input.checked=value;}
       else{input.type=['integer','number'].includes(field.type)?'number':['color','url'].includes(field.type)?field.type:'text';input.value=value;if(field.maxLength)input.maxLength=field.maxLength;if(field.min!=null){input.min=field.min;input.max=field.max;input.step=field.step;input.required=true;}}
       input.onchange=()=>{if(!input.checkValidity()){input.reportValidity();return;}changed(field.key,field.type==='boolean'?input.checked:['integer','number'].includes(field.type)?Number(input.value):input.value);};
-      wrap.append(input);if(field.help)wrap.append(node('small','muted',field.help));panel.append(wrap);
+      wrap.append(input);
+      if(field.help)wrap.append(node('small','muted',field.help));
+      if(options.activity&&Object.hasOwn(options.activity,field.key)){
+        wrap.append(node('small','muted','After Deploy, Studio checks whether '+options.activity[field.key]+' is running and shares its on/off status with this app on Core.'));
+      }
+      panel.append(wrap);
     }
   }
   function create({api,onConnectionsChange,onError}){

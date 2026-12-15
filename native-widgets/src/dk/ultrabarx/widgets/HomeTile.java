@@ -16,6 +16,19 @@ final class HomeTile {
     private JSONObject entity;
     private String widget;
     private long pulseStart;
+    private JSONObject feedback;
+    private int pulseMs = 260, holdMs = 2000, fadeMs = 240;
+
+    private void bindFeedback(JSONObject spec) {
+        feedback = spec.optJSONObject("_feedback");
+        pulseMs = feedback == null ? 260 : feedback.optInt("pulseMs", 260);
+        holdMs = feedback == null ? 2000 : feedback.optInt("holdMs", 2000);
+        fadeMs = feedback == null ? 240 : feedback.optInt("fadeMs", 240);
+    }
+
+    private String caption(String key, String fallback) {
+        return feedback == null ? fallback : feedback.optString(key, fallback);
+    }
     private JSONArray pulseBox;
     private final Paint pulsePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -29,7 +42,7 @@ final class HomeTile {
             drawCaption(canvas,view,tapCaption,foreground);canvas.restore();
         }
         if(pulseBox==null || packageFrame==null)return;
-        float progress=(android.os.SystemClock.uptimeMillis()-pulseStart)/260f;
+        float progress=(android.os.SystemClock.uptimeMillis()-pulseStart)/(float)pulseMs;
         if(progress>=1){pulseBox=null;return;}
         float sx=(float)view.getWidth()/packageFrame.optInt("width");
         float sy=(float)view.getHeight()/packageFrame.optInt("height");
@@ -104,6 +117,7 @@ final class HomeTile {
         }
     }
     void draw(Canvas c,View view,String id,JSONObject spec,boolean fresh){
+        bindFeedback(spec);
         JSONObject next=fresh?spec.optJSONObject("haState"):null;
         if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id"))) {
             dragging=false;armed=false;fadeStart=fadeOutAt=-1;
@@ -154,6 +168,7 @@ final class HomeTile {
     }
     private JSONObject packageFrame, held;
     void bindFrame(String id, JSONObject spec, JSONObject frame, boolean fresh){
+        bindFeedback(spec);
         JSONObject next=fresh?spec.optJSONObject("haState"):null;
         if(next==null || entity==null || !id.equals(widget) || !next.optString("entity_id").equals(entity.optString("entity_id"))){held=null;pulseBox=null;}
         if(next==null||!id.equals(widget)||entity==null||!next.optString("entity_id").equals(entity.optString("entity_id"))){armed=false;dragging=false;waitForReport=0;fadeStart=fadeOutAt=-1;}
@@ -213,13 +228,13 @@ final class HomeTile {
         return true;
     }
     private long waitForReport;
-    private static final int FADE_IN_MS=150, HOLD_MS=2000, FADE_OUT_MS=240;
+    private static final int FADE_IN_MS=150;
     private long fadeStart=-1, fadeOutAt=-1;
     private String tapCaption;
     private float readingOpacity(long now){
         if(fadeStart<0)return 0;
         float opacity=Math.min(1f,(now-fadeStart)/(float)FADE_IN_MS);
-        return fadeOutAt<0?opacity:opacity*Math.max(0f,1f-Math.max(0L,now-fadeOutAt)/(float)FADE_OUT_MS);
+        return fadeOutAt<0?opacity:opacity*Math.max(0f,1f-Math.max(0L,now-fadeOutAt)/(float)fadeMs);
     }
     private int requestedPosition;
     private void blind(Canvas c,View view,int background,int fg,int tint){
@@ -278,14 +293,14 @@ final class HomeTile {
             label(c,text,120,169,16,(color&0x00ffffff)|(Math.round(255*opacity)<<24));
             paint.setTextAlign(Paint.Align.LEFT);
         }
-        if(now<fadeStart+FADE_IN_MS || fadeOutAt>=0 && now>=fadeOutAt && now<fadeOutAt+FADE_OUT_MS)
+        if(now<fadeStart+FADE_IN_MS || fadeOutAt>=0 && now>=fadeOutAt && now<fadeOutAt+fadeMs)
             view.postInvalidateOnAnimation();
         else if(fadeOutAt>now)view.postInvalidateDelayed(fadeOutAt-now);
     }
     private void showTapCaption(View view,String caption){
         long now=android.os.SystemClock.uptimeMillis();
         fadeStart=now-Math.round(FADE_IN_MS*readingOpacity(now));
-        fadeOutAt=now+HOLD_MS;
+        fadeOutAt=now+holdMs;
         tapCaption=caption;
         view.invalidate();
     }
@@ -295,13 +310,13 @@ final class HomeTile {
         if("light".equals(entity.optString("domain")) && "toggle".equals(action)){
             String state=entity.optString("state");
             if("on".equals(state)||"off".equals(state))
-                showTapCaption(view,"on".equals(state)?"Turning off":"Turning on");
+                showTapCaption(view,"on".equals(state)?caption("off","Turning off"):caption("on","Turning on"));
         }
     }
     private void tapCover(View view,boolean open){
         if(!has(open?"open_cover":"close_cover") && !has("set_cover_position"))return;
         coverEndpoint(open);
-        showTapCaption(view,open?"Opening":"Closing");
+        showTapCaption(view,open?caption("opening","Opening"):caption("closing","Closing"));
     }
     private boolean stopAt(View view,float x,float y) {
         if(!has("stop_cover"))return false;
@@ -354,7 +369,7 @@ final class HomeTile {
         if(type!=MotionEvent.ACTION_UP)return true;
         armed=false;
         if(dragging){
-            fadeOutAt=android.os.SystemClock.uptimeMillis()+HOLD_MS;
+            fadeOutAt=android.os.SystemClock.uptimeMillis()+holdMs;
             dragging=false;
             if(has("set_cover_position")){
                 requestedPosition=Math.round(position);
