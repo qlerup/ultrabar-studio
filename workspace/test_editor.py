@@ -44,6 +44,57 @@ class EditorTests(unittest.TestCase):
     def save(self,rows):
         return self.post('/api/editor/draft',dict(device_id='core1',revision=self.draft['revision'],profiles=rows))
 
+    def test_interrupted_vivo_batch_retries_only_the_unconfirmed_cube_before_apps(self):
+        from contextlib import ExitStack
+        import vivo
+        first, second = '0000000000ABCDEF', '0000000000FEDCBA'
+        serials = (first, second)
+        self.snapshot['profiles'][0]['module'] = [
+            dict(serialNo=s, productId='VIVO_CUBE', config=[]) for s in serials]
+        self.snapshot['hardware'] = dict(devices=[dict(serial=s, type='VIVO_CUBE', online=True) for s in serials])
+        self.draft = editor.fresh_draft(self.snapshot)
+        path = editor.draft_path(server, 'core1')
+        editor.atomic_json(path, self.draft)
+        config = dict(canGateway=dict(endpoints=[
+            dict(serialNumber=s, productId='VIVO_CUBE', extraConfig=dict(dataConfig=vivo.configuration(101))) for s in serials]))
+        prefs = json.dumps(dict(configuration=config, profiles=self.snapshot['profiles'])).encode()
+        cache, events = {}, []
+        def adb(*args, **kwargs):
+            if args[-1] == server.PREFERENCES:
+                return prefs
+            for serial, package in cache.items():
+                if serial.lower()+'.tgz' in args[-1]:
+                    return package if kwargs.get('binary') else str(len(package))
+            return '0'
+        def send(srv, target, serial, raw, stage):
+            events.append(serial)
+            # Core stores the file before asking the Cube to confirm it.
+            cache[serial] = raw
+            if serial == second and events.count(second) == 1:
+                raise editor.EditError('write timeout')
+        with ExitStack() as stack:
+            def mock(obj, method, **kw):
+                return stack.enter_context(patch.object(obj, method, **kw))
+            mock(server, 'read_snapshot', return_value=self.snapshot)
+            mock(server, 'adb', side_effect=adb)
+            mock(server, 'parse_profiles', side_effect=json.loads)
+            mock(server.module_discovery, 'stop', return_value=True)
+            mock(editor, 'open_home', return_value=True)
+            mock(vivo, 'upload', side_effect=send)
+            mock(server.store, 'deploy_dependencies', side_effect=lambda *a, **k: events.append('apps'))
+            mock(editor.app_settings, 'deployment_values', return_value={'app': {}})
+            mock(editor.app_settings, 'deploy', side_effect=lambda *a: events.append('settings'))
+            mock(editor.bridge, 'request', side_effect=lambda *a: events.append('layout'))
+            result = self.post('/api/editor/deploy')
+            self.assertEqual(result.status_code, 400, result.json)
+            self.assertEqual(result.json['error'], 'write timeout')
+            self.assertNotIn('layout', events)
+            self.assertEqual(set(cache), set(serials))
+            result = self.post('/api/editor/deploy')
+            self.assertEqual(result.status_code, 200, result.json)
+            self.assertEqual(events, [first, second, second, 'apps', 'settings', 'layout'])
+            self.assertNotIn('in_progress', json.loads(path.with_suffix('.deployed.json').read_bytes()))
+
     def test_incremental_deploy_settings_layout_and_package(self):
         from contextlib import ExitStack
         from test_app_settings_contract import schema

@@ -57,6 +57,14 @@ def picture_png(raw):
 
 STATIC = Path(__file__).parent/'static'
 
+def portable_package(raw):
+    # gzip's OS byte varies between Python/zlib builds. Studio writes a fixed
+    # header with no optional fields or header CRC. Preserve every other byte.
+    if len(raw) >= 18 and raw.startswith(b'\x1f\x8b\x08\x00') and raw[9] != 255:
+        return raw[:9] + b'\xff' + raw[10:]
+    return raw
+
+
 def build_package(raw,button=101,pressed=None):
     canvas=picture_canvas(raw)
     pressed_canvas=picture_canvas(pressed) if pressed is not None else ImageEnhance.Brightness(canvas).enhance(.7)
@@ -65,7 +73,7 @@ def build_package(raw,button=101,pressed=None):
     with tarfile.open(fileobj=result,mode='w',format=tarfile.USTAR_FORMAT) as archive:
         for name,data in files.items():
             entry=tarfile.TarInfo(name);entry.size=len(data);entry.mode=0o644;archive.addfile(entry,io.BytesIO(data))
-    return gzip.compress(result.getvalue(),mtime=0)
+    return portable_package(gzip.compress(result.getvalue(),compresslevel=9,mtime=0))
 
 def upload(server,target,serial,raw,stage=lambda message:None):
     port=server.adb('-s',target,'forward','tcp:0','tcp:8080')
@@ -99,11 +107,15 @@ def upload(server,target,serial,raw,stage=lambda message:None):
     except (OSError,ValueError) as exc:raise EditError('Vivo screen update could not be confirmed. Its screen may already have changed; your draft and backup are preserved. Reconnect and retry Deploy.') from exc
     finally:server.adb('-s',target,'forward','--remove','tcp:'+port)
 
-def cached_package_matches(server,target,serial,raw):
+def cached_package_matches(server,target,serial,raw,*,existing=False):
     for name in (serial.lower(),serial):
         path=ARTWORK_DIR+'/'+name+'.tgz'
         size=server.adb('-s',target,'shell',f'if [ -f {path} ]; then stat -c %s {path}; else echo 0; fi')
-        if size==str(len(raw)) and server.adb('-s',target,'exec-out','cat',path,binary=True)==raw:return True
+        if size!=str(len(raw)):continue
+        cached=server.adb('-s',target,'exec-out','cat',path,binary=True)
+        # Only relax the comparison for previously acknowledged pictures.
+        # A fresh upload must be read back byte for byte.
+        if (portable_package(cached) if existing else cached)==raw:return True
     return False
 
 
@@ -113,7 +125,7 @@ def has_saved_picture(server,target,serial,replaceable):
         size=server.adb('-s',target,'shell',f'if [ -f {path} ]; then stat -c %s {path}; else echo 0; fi')
         if size=='0':continue
         candidates=[data for data in replaceable if size==str(len(data))]
-        if not candidates or server.adb('-s',target,'exec-out','cat',path,binary=True) not in candidates:return True
+        if not candidates or portable_package(server.adb('-s',target,'exec-out','cat',path,binary=True)) not in candidates:return True
     return False
 
 
@@ -131,7 +143,9 @@ def artwork_inputs(profiles, screens):
     return [screens, auto_buttons]
 
 
-def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lambda:None,previous_screens=None,check_cache=True,registered=()):
+def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lambda:None,previous_screens=None,
+           check_cache=True,registered=(),*,previous_profiles=None,uploads=None,checkpoint=lambda:None):
+    if uploads is None:uploads={}
     # Avoid device access for ordinary deployments with no Vivo actions/artwork.
     modules=[m for p in profiles for m in p['module'] if m.get('productId')=='VIVO_CUBE']
     if not modules and not screens and not registered:return
@@ -169,25 +183,36 @@ def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lamb
             legacy=build_package(widget_images.normalize((STATIC/'vivo-legacy.png').read_bytes()),button)
             default_raw=widget_images.normalize((STATIC/'vivo-default.png').read_bytes())
             alternate=build_package(default_raw,button,(STATIC/'vivo-no-actions.png').read_bytes() if active else None)
-            if has_saved_picture(server,target,serial,(blank,legacy,alternate)):continue
+            replaceable=[blank,legacy,alternate]
+            if serial in uploads:
+                # A profile-less Cube may already have the staged default after a timeout.
+                replaceable.append(build_package(default_raw,button,None if active else (STATIC/'vivo-no-actions.png').read_bytes()))
+            if has_saved_picture(server,target,serial,replaceable):continue
         raw=(STATIC/'vivo-default.png').read_bytes()
         image=widget_images.store_picture(server,raw,source='default')
         planned[serial]=dict(image=image['sha256'],clear=False,button=button,source='default')
         if serial in buttons:screens[serial]=planned[serial]
     if not planned:return
     packages={}
+    previous_buttons=artwork_inputs(previous_profiles or [],previous_screens or {})[1]
     for serial,value in planned.items():
         if serial not in endpoints:raise EditError(UNREGISTERED)
-        confirmed = (previous_screens is not None and previous_screens.get(serial) == value
-                     and (endpoints[serial].get('extraConfig') or {}).get('dataConfig') == configuration(value['button']))
+        registered_button = (endpoints[serial].get('extraConfig') or {}).get('dataConfig') == configuration(value['button'])
+        confirmed = registered_button and previous_screens is not None and previous_screens.get(serial) == value
         default=value['source']=='default'
-        if confirmed and not check_cache and not default:
+        if confirmed and not check_cache and not default and serial not in uploads:
             continue
         try:raw=None if value['clear'] else widget_images.read_picture(server,value['image'])
         except (OSError,ValueError) as exc:raise EditError('Vivo picture is missing. Upload it again before Deploy.') from exc
         pressed=(STATIC/'vivo-no-actions.png').read_bytes() if default and not buttons.get(serial) else None
         package=build_package(raw,value['button'],pressed)
-        if confirmed and cached_package_matches(server,target,serial,package):continue
+        # Older interrupted deployments recorded no per-Cube result. The
+        # default PNG alone cannot confirm a change to the pressed variant.
+        if default and previous_profiles is not None and any(previous_buttons.get(serial,())) != bool(buttons.get(serial)):
+            confirmed = False
+        if serial in uploads:
+            confirmed = registered_button and uploads[serial] == hashlib.sha256(package).hexdigest()
+        if confirmed and cached_package_matches(server,target,serial,package,existing=True):continue
         packages[serial]=package
         extra=endpoints[serial].get('extraConfig') or {};extra['dataConfig']=configuration(value['button']);endpoints[serial]['extraConfig']=extra
         # Back up existing archives before vendor upload replaces its cache file.
@@ -199,22 +224,28 @@ def deploy(server,profiles,screens,target,stage=lambda message:None,persist=lamb
                 backup=server.DATA_DIR/'backups'/('vivo-'+serial+'-'+hashlib.sha256(old).hexdigest()+'.tgz');backup.parent.mkdir(parents=True,exist_ok=True)
                 if not backup.exists():backup.write_bytes(old)
     persist()
-    if updated!=clean(original):
-        stage('Registering Vivo screen buttons on Core…')
-        bridge.request(target,server.adb,server.ROOT,30300,updated)
-        actual=server.parse_profiles(server.adb('-s',target,'exec-out','cat',server.PREFERENCES,binary=True)).get('configuration')
-        if clean(actual)!=updated:raise EditError('Core did not save the Vivo button registration. No artwork was sent; retry Deploy.')
-        # LineOS deliberately defers initEndpoints by 2000 ms after 30300.
-        time.sleep(2.1)
-        with bridge.Stream(target,server.adb,server.ROOT) as stream:
-            for attempt in range(12):
-                states=stream.query(30730,[])
-                online={item['serialNo'] for item in states if item.get('online') is True}
-                if set(packages)<=online:break
-                if attempt==11:raise EditError('VivoCube did not reconnect after registering its button. Retry Deploy when it is online.')
-                time.sleep(.3)
     if not packages:return
     with screen_sync.pause_for_artwork(server,target):
+        if updated!=clean(original):
+            stage('Registering Vivo screen buttons on Core…')
+            bridge.request(target,server.adb,server.ROOT,30300,updated)
+            actual=server.parse_profiles(server.adb('-s',target,'exec-out','cat',server.PREFERENCES,binary=True)).get('configuration')
+            if clean(actual)!=updated:raise EditError('Core did not save the Vivo button registration. No artwork was sent; retry Deploy.')
+            # LineOS deliberately defers initEndpoints by 2000 ms after 30300.
+            time.sleep(2.1)
+            with bridge.Stream(target,server.adb,server.ROOT) as stream:
+                for attempt in range(12):
+                    states=stream.query(30730,[])
+                    online={item['serialNo'] for item in states if item.get('online') is True}
+                    if set(packages)<=online:break
+                    if attempt==11:raise EditError('VivoCube did not reconnect after registering its button. Retry Deploy when it is online.')
+                    time.sleep(.3)
         for serial,raw in packages.items():
             stage('Sending screen image to VivoCube '+serial[-6:]+'…')
+            # Core stages a cache file even on a firmware timeout. Record the
+            # attempt before sending and its digest only after ACK and readback.
+            uploads[serial]=None
+            checkpoint()
             upload(server,target,serial,raw,stage)
+            uploads[serial]=hashlib.sha256(raw).hexdigest()
+            checkpoint()

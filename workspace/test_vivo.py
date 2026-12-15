@@ -57,20 +57,25 @@ class VivoTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             original=dict(canGateway=dict(endpoints=[dict(serialNumber=SERIAL,productId='VIVO_CUBE',extraConfig=dict(netConfig=dict(ssid='fixture',password='fixture'))),dict(serialNumber='unrelated',productId='KNOB_KEY',extraConfig=dict(keep=True))]),meshGateway=dict(endpoints=[]))
             state=copy.deepcopy(original)
+            events=[]
             def adb(*args,**kwargs):
+                if 'dumpsys' in args:return 'ServiceRecord{test u0 '+vivo.screen_sync.PACKAGE_ID+'/.SyncService}'
+                if 'force-stop' in args:events.append('pause');return ''
+                if 'start-foreground-service' in args:events.append('resume');return 'Starting service'
                 if 'exec-out' in args:return json.dumps(dict(configuration=state)).encode()
                 return '0'
             def request(target,adb,root,action,data):
-                self.assertEqual(action,30300);state.clear();state.update(data)
+                events.append('register');self.assertEqual(action,30300);state.clear();state.update(data)
             server=SimpleNamespace(DATA_DIR=Path(tmp),ROOT=Path(tmp),PREFERENCES='/prefs',adb=Mock(side_effect=adb),parse_profiles=lambda raw:json.loads(raw))
             stream=Mock();stream.query.return_value=[dict(serialNo=SERIAL,online=True)];context=Mock();context.__enter__=Mock(return_value=stream);context.__exit__=Mock(return_value=None)
             screens={}
-            with patch.object(vivo.bridge,'request',side_effect=request),patch.object(vivo.bridge,'Stream',return_value=context),patch.object(vivo,'upload') as upload,patch.object(vivo.time,'sleep'):
+            with patch.object(vivo.bridge,'request',side_effect=request),patch.object(vivo.bridge,'Stream',return_value=context),patch.object(vivo,'upload',side_effect=lambda *args:events.append('upload')) as upload,patch.object(vivo.time,'sleep'):
                 vivo.deploy(server,profiles(),screens,'target')
             self.assertEqual(state['canGateway']['endpoints'][1],original['canGateway']['endpoints'][1])
             self.assertEqual(state['canGateway']['endpoints'][0]['extraConfig']['netConfig'],original['canGateway']['endpoints'][0]['extraConfig']['netConfig'])
             self.assertEqual(state['canGateway']['endpoints'][0]['extraConfig']['dataConfig'],vivo.configuration(101))
             self.assertEqual(screens[SERIAL]['button'],101);upload.assert_called_once()
+            self.assertEqual(events,['pause','register','upload','resume'])
     def test_upload_requires_firmware_ack_and_matching_saved_bytes(self):
         raw=vivo.build_package(None)
         def adb(*args,**kwargs):
@@ -83,6 +88,22 @@ class VivoTests(unittest.TestCase):
         self.assertEqual(server.adb.call_args.args,('-s','target','forward','--remove','tcp:50000'))
         opener.open.return_value=io.BytesIO(b'{"state":-1,"msg":"file write fail"}')
         with patch.object(vivo,'build_opener',return_value=opener),self.assertRaisesRegex(EditError,"file write fail"):vivo.upload(server,'target',SERIAL,raw)
+
+    def test_platform_header_is_ignored_only_when_comparing_existing_artwork(self):
+        raw = vivo.build_package(None)
+        self.assertEqual(raw[9], 255)
+        for platform in (3, 10, 255):
+            cached = raw[:9] + bytes([platform]) + raw[10:]
+            def adb(*args, **kwargs):
+                if 'forward' in args:return '50000'
+                return cached if kwargs.get('binary') else str(len(cached))
+            server = SimpleNamespace(adb=adb)
+            self.assertFalse(vivo.has_saved_picture(server, 'target', SERIAL, [raw]))
+            if cached != raw:
+                opener = Mock()
+                opener.open.return_value = io.BytesIO(b'{"state":200}')
+                with patch.object(vivo, 'build_opener', return_value=opener), self.assertRaisesRegex(EditError, 'verified'):
+                    vivo.upload(server, 'target', SERIAL, raw)
 
     def test_confirmed_firmware_timeouts_retry_the_same_archive_with_backoff(self):
         raw = vivo.build_package(None)
@@ -143,7 +164,8 @@ class VivoTests(unittest.TestCase):
         self.assertIn('image',result[SERIAL]);self.assertTrue(paths[0].endswith(SERIAL.lower()+'.tgz'))
 
     def test_only_previously_confirmed_unchanged_artwork_is_skipped(self):
-        for mode in ('unchanged','different-cache','actions-only','different-picture','unconfirmed'):
+        for mode in ('unchanged','windows-header','unix-header','other-header','different-cache','actions-only',
+                     'different-picture','unconfirmed','staged','previous-press','different-ack','damaged-payload'):
             with self.subTest(mode=mode),tempfile.TemporaryDirectory() as tmp:
                 raw=(Path(vivo.__file__).parent/'static/vivo-default.png').read_bytes()
                 digest=widget_images.store_picture(SimpleNamespace(DATA_DIR=Path(tmp)),raw)['sha256']
@@ -154,6 +176,10 @@ class VivoTests(unittest.TestCase):
                 config=dict(canGateway=dict(endpoints=[dict(serialNumber=SERIAL,productId='VIVO_CUBE',extraConfig=dict(dataConfig=vivo.configuration(101)))]))
                 saved=json.dumps(dict(configuration=config)).encode();package=vivo.build_package(widget_images.read_picture(SimpleNamespace(DATA_DIR=Path(tmp)),digest),pressed=(vivo.STATIC/'vivo-no-actions.png').read_bytes())
                 cached=package if mode not in ('different-cache','actions-only') else bytes([package[0]^1])+package[1:]
+                if mode=='damaged-payload':cached=package[:-1]+bytes([package[-1]^1])
+                if mode.endswith('-header'):
+                    platform={'windows-header':10, 'unix-header':3, 'other-header':255}[mode]
+                    cached=package[:9]+bytes([platform])+package[10:]
                 def adb(*args,**kwargs):
                     if 'exec-out' in args:return saved if args[-1]=='/prefs' else cached
                     if 'stat -c' in args[-1]:return str(len(cached))
@@ -161,8 +187,10 @@ class VivoTests(unittest.TestCase):
                 server=SimpleNamespace(DATA_DIR=Path(tmp),PREFERENCES='/prefs',adb=Mock(side_effect=adb),parse_profiles=lambda raw:json.loads(raw))
                 data=profiles();data[0]['module'][0]['config'][0]['singleClick']['actions']=[]
                 with patch.object(vivo,'upload') as upload,patch.object(vivo.screen_sync,'pause_for_artwork') as pause:
-                    vivo.deploy(server,data,screens,'target',previous_screens=previous,check_cache=mode!='actions-only')
-                    if mode=='unchanged':upload.assert_not_called();pause.assert_not_called()
+                    uploads={SERIAL:None} if mode=='staged' else {SERIAL:'a'*64} if mode=='different-ack' else {}
+                    vivo.deploy(server,data,screens,'target',previous_screens=previous,check_cache=mode!='actions-only',
+                                uploads=uploads,previous_profiles=profiles() if mode=='previous-press' else data)
+                    if mode=='unchanged' or mode.endswith('-header'):upload.assert_not_called();pause.assert_not_called()
                     else:upload.assert_called_once();pause.assert_called_once()
 
     def test_registered_cube_without_profile_and_previously_cleared_cube_get_default(self):
@@ -190,3 +218,12 @@ class VivoTests(unittest.TestCase):
                     else:self.assertEqual(screens[SERIAL]['source'],'default')
                     vivo.deploy(server,data,screens,'target',registered=[SERIAL],previous_screens=copy.deepcopy(screens),check_cache=False)
                     upload.assert_called_once()
+                    if registered_only:
+                        # No profile stores this Cube's screen. Its cached default
+                        # can still be an unconfirmed file from the last attempt.
+                        uploads={SERIAL:None}
+                        vivo.deploy(server,data,screens,'target',registered=[SERIAL],uploads=uploads)
+                        self.assertEqual(upload.call_count,2)
+                        vivo.deploy(server,data,screens,'target',registered=[SERIAL],uploads=uploads)
+                        self.assertEqual(upload.call_count,2)
+                        self.assertFalse(screens)

@@ -16,21 +16,41 @@ Deploy backs up original Core preferences and cached Vivo archives, preserves
 existing gateway/network configuration, registers the picture button on Core,
 then uploads the actual RGB565/alpha artwork package through Core's vendor
 service. Core's module supervisor briefly rebuilds its endpoint registration.
-Studio requires firmware acknowledgement and matching cached bytes; it never
-blindly retries a timed-out upload. Partial changes may already have occurred
-when an error is reported. Your draft/backups remain available; reconnect and
-review before retrying. The saved-image preview is not a live camera of the Cube.
+Studio pauses a running Screen Sync service during button registration and
+picture transfers, then restores its saved mode even if an upload fails.
+Deploy finishes the pictures before starting background apps or applying their
+settings, which can trigger a new screen power command.
 
-Backups and image cache are local Studio data under %LOCALAPPDATA%/UltraBar Studio.
-Keep Studio running for website/PC program actions. These changes do not require
-an update to the separate Vivo Screen Sync APK.
+Each new transfer requires firmware acknowledgement and an exact readback of
+the uploaded bytes. Core can cache the file before the Cube accepts it.
+Studio retries explicit firmware timeouts up to three times. If confirmation
+still fails, Studio stops before sending the layout. Your draft and local
+backups remain available. A saved preview shows the cached picture, which
+may differ from the physical display.
+
+## Retrying a deployment
+
+Since 0.52.96, Studio records each pending transfer locally and saves its
+package digest after confirmation. On retry it checks the button registration
+and cached artwork again. A Cube that already confirmed the same picture can
+be skipped even if another Cube timed out. Changed pictures, pressed images
+and button assignments are checked separately for each Cube.
+
+Earlier Studio builds could record different operating-system markers in the
+gzip header for identical screen packages. Studio now writes a consistent
+marker and ignores only that byte when comparing existing pictures. A fresh
+transfer still requires an exact match.
+
+## Screen settings
+
+If you use Vivo Screen Sync, update it to 1.1.1 in the Store and deploy your
+saved draft. The app controls display power and keeps the screens in their
+current state during the wake delay. Picture transfers work independently
+of this optional app.
+
+Backups and image cache are local Studio data under %LOCALAPPDATA%/UltraBar Studio
+on Windows. Keep Studio running for website and PC program actions.
 
 Studio automatically rounds the corners of uploaded pictures and action icons.
-The preview uses the same renderer as the normal/pressed device artwork. Original
-uploads are retained; Deploy again to apply rounded corners to existing pictures.
-
-Studio 0.47.1 skips an artwork upload only when it matches the last completed
-Studio deployment, the current Core cache bytes and the current button
-registration. An ordinary layout/widget Deploy therefore leaves unchanged Vivo
-artwork and Screen Sync running. Unconfirmed, missing or changed packages still
-use the full upload/acknowledgement path; a cached file alone is not success.
+The preview uses the same renderer as the normal and pressed device artwork.
+Studio retains the original uploads.

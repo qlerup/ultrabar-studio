@@ -714,6 +714,9 @@ def register_editor(server):
             if not isinstance(previous, dict):
                 previous = {}
             interrupted = previous.get('in_progress') is True
+            uploads = previous.get('vivo_uploads') if interrupted else None
+            if not isinstance(uploads, dict):
+                uploads = {}
             last_screensaver = previous.pop('screensaver', None)
             desired = deploy_inputs(server, draft, package_plan)
             desired['vivo_devices'] = sorted(d['serial'] for d in latest.get('hardware', {}).get('devices', [])
@@ -743,7 +746,9 @@ def register_editor(server):
                 server.connection['snapshot'] = latest
                 return jsonify(draft=draft, snapshot=latest, home_unchanged=True, message='Core is already up to date.')
             atomic_json(rollback_path, rollback)
-            atomic_json(receipt, {'in_progress': True})
+            def checkpoint():
+                atomic_json(receipt, {'in_progress': True, 'vivo_uploads': uploads})
+            checkpoint()
             if refresh_home or update_apps or update_vivo:
                 stage('Waking Core and waiting for the screen...')
                 wake_for_deploy(server, target)
@@ -754,6 +759,18 @@ def register_editor(server):
             if new_pictures:
                 stage('Preparing widget pictures on Core...')
                 widget_images.deploy_pictures(server, draft['profiles'], target, new_pictures)
+            # Installing background apps or applying settings can immediately issue
+            # Cube power commands. Finish artwork before starting those services.
+            if update_vivo:
+                if desired['vivo'][0] or desired['vivo'][1] or desired['vivo_devices']:
+                    stage('Stopping the module search before sending VivoCube artwork...')
+                    if not server.module_discovery.stop():
+                        raise EditError('The module search is still stopping. Wait for it to finish, then retry Deploy.')
+                vivo.deploy(server, draft['profiles'], draft.setdefault('vivo_screens', {}), target, stage,
+                            lambda: atomic_json(draft_path(server, draft['device_id']), draft),
+                            previous_screens=rollback['vivo_screens'], check_cache=interrupted,
+                            registered=desired['vivo_devices'], previous_profiles=latest['profiles'],
+                            uploads=uploads, checkpoint=checkpoint)
             screensaver = last_screensaver
             if update_apps:
                 screensaver = server.store.deploy_dependencies(draft['profiles'], draft['device_id'], stage,
@@ -764,12 +781,6 @@ def register_editor(server):
                 if values:
                     stage('Applying app settings and waiting for confirmation...')
                     app_settings.deploy(server, values)
-            if update_vivo:
-                if desired['vivo'][0] or desired['vivo'][1] or desired['vivo_devices']:
-                    stage('Stopping the module search before sending VivoCube artwork...')
-                    if not server.module_discovery.stop():
-                        raise EditError('The module search is still stopping. Wait for it to finish, then retry Deploy.')
-                vivo.deploy(server,draft['profiles'],draft.setdefault('vivo_screens',{}),target,stage,lambda:atomic_json(draft_path(server,draft['device_id']),draft),previous_screens=rollback['vivo_screens'],check_cache=interrupted,registered=desired['vivo_devices'])
             needs_runtime = desired['native'] or bool(core_layouts)
             first_runtime = not (previous.get('native') or previous.get('compact'))
             if refresh_home and (full or needs_runtime and (first_runtime or not server.native_widgets.token

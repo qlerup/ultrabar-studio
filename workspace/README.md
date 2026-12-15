@@ -1,4 +1,10 @@
-# UltraBar Studio — 0.52.95 for Windows and Ubuntu
+# UltraBar Studio — 0.52.96 for Windows and Ubuntu
+
+## 0.52.96 update
+
+Deploy skips previously confirmed VivoCube pictures when only the platform marker in the archive differs. It finishes screen transfers before applying app settings. If one Cube times out, the next Deploy checks each Cube separately and keeps confirmed transfers whose picture and button still match.
+
+Update **Vivo Screen Sync** to 1.1.1 in the Store if you use it, then choose **Deploy to Core** with your saved draft. The app now leaves the screens alone during its wake delay.
 
 ## 0.52.95 update
 
