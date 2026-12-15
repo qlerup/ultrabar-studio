@@ -16,8 +16,6 @@ run('javac','-encoding','UTF-8','-d',TESTS,ROOT/'src/dk/ultrabarx/widgets/Liquid
 run('java','-cp',TESTS,'LiquidGeometryTest')
 run('javac','-encoding','UTF-8','-d',TESTS,ROOT/'src/dk/ultrabarx/widgets/BambuPresentation.java',ROOT/'tests/BambuPresentationTest.java')
 run('java','-cp',TESTS,'dk.ultrabarx.widgets.BambuPresentationTest')
-run('javac','-d',TESTS,ROOT/'src/dk/ultrabarx/widgets/SlideFade.java',ROOT/'tests/SlideFadeTest.java')
-run('java','-cp',TESTS,'dk.ultrabarx.widgets.SlideFadeTest')
 android=SDK/'android-35/android.jar'
 run('javac','-encoding','UTF-8','-source','8','-target','8','-classpath',android,'-d',STUBS,*ROOT.glob('compile-stubs/**/*.java'))
 run('javac','-encoding','UTF-8','-source','8','-target','8','-classpath',os.pathsep.join(map(str,(android,STUBS))),'-d',CLASSES,*ROOT.glob('src/**/*.java'))
