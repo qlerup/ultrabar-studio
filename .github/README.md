@@ -51,17 +51,17 @@ Developers can submit their own supported apps, widgets and presets so other use
 
 <table>
 <tr><th>Name</th><th>Type</th><th>Version</th><th>Description</th></tr>
-<tr><td>Bambu</td><td>Widget</td><td>2.8.18</td><td>Monitor Bambu prints on CoreBAR with live readings, completion and error notifications, and optional screen wake.</td></tr>
+<tr><td>Bambu</td><td>Widget</td><td>2.9.0</td><td>Monitor Bambu prints on CoreBAR with live readings, completion and error notifications, and optional screen wake.</td></tr>
 <tr><td>Flip Clock HD</td><td>App</td><td>1.2.3</td><td>A fullscreen flip-clock screensaver for Core with photographic faces and a snowy Christmas railway station. Choose a Christmas countdown to 24 or 25 December, or enjoy the theme without a countdown.</td></tr>
-<tr><td>Game Helper</td><td>App</td><td>1.0.9</td><td>A game-aware guide widget with an offline ROB RUN key directory and animated location maps.</td></tr>
+<tr><td>Game Helper</td><td>App</td><td>1.1.0</td><td>Browse the guide on Core and optionally detect supported games from Studio. No separate desktop monitor is required.</td></tr>
 <tr><td>GitHub Repos</td><td>Widget</td><td>1.4.1</td><td>Track open issues and pull requests across your repositories. Get Core notifications for new issues and PRs. Swipe across pages of five repositories.</td></tr>
-<tr><td>Home Assistent Sync</td><td>Widget</td><td>1.1.4</td><td>See and control selected Home Assistant entities with capability-aware light and cover controls.</td></tr>
-<tr><td>PC Standby</td><td>App</td><td>1.1.12</td><td>Follow Studio standby and restore Wi-Fi and wireless ADB on the paired Core after a connection loss.</td></tr>
-<tr><td>Photo Slideshow</td><td>Widget</td><td>1.0.2</td><td>Stream your photos from Studio to a large or small Core card. A four-picture memory buffer keeps playback local without saving photos on Core.</td></tr>
+<tr><td>Home Assistent Sync</td><td>Widget</td><td>1.2.0</td><td>See and control selected Home Assistant entities with capability-aware light and cover controls.</td></tr>
+<tr><td>PC Standby</td><td>App</td><td>1.2.0</td><td>Follow Studio standby and restore Wi-Fi and wireless ADB on the paired Core after a connection loss.</td></tr>
+<tr><td>Photo Slideshow</td><td>Widget</td><td>1.1.0</td><td>Stream a photo album to a large or small Core card. Choose a smooth crossfade, slide or instant change. Adjust timing, fit and playback order per card.</td></tr>
 <tr><td>Studio Clock &amp; Date</td><td>Widget</td><td>1.4.1</td><td>A split-flap clock with hinged hour and minute plates, optional seconds and a local date. Available in Large and Small.</td></tr>
-<tr><td>Studio Drive Usage</td><td>Widget</td><td>1.3.2</td><td>Compact card shows one drive and its usage. Choose Large or Small and arrange the card in the CoreBAR preview.</td></tr>
-<tr><td>Studio System Monitor</td><td>Widget</td><td>1.3.2</td><td>Compact card shows CPU, RAM or GPU usage. Choose Large or Small and arrange the card in the CoreBAR preview.</td></tr>
-<tr><td>Vivo Screen Sync</td><td>App</td><td>1.1.0</td><td>Keep VivoCube screens in sync with Core. Read and edit settings through Studio settings API 1. Requires root ADB and existing approved Studio bridge authorization.</td></tr>
+<tr><td>Studio Drive Usage</td><td>Widget</td><td>1.4.0</td><td>Show PC drive usage, free space and capacity. Pick a single drive or rotate between drive pages at your chosen interval.</td></tr>
+<tr><td>Studio System Monitor</td><td>Widget</td><td>1.4.0</td><td>Compact card shows CPU, RAM or GPU usage. Choose Large or Small and arrange the card in the CoreBAR preview.</td></tr>
+<tr><td>Vivo Screen Sync</td><td>App</td><td>1.1.1</td><td>Keep VivoCube screens in sync with Core. Read and edit settings through Studio settings API 1. Requires root ADB and existing approved Studio bridge authorization.</td></tr>
 </table>
 
 <!-- store-catalog:end -->
