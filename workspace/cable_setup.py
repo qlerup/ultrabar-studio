@@ -1,4 +1,4 @@
-"""Launch the independent vendor setup only on a confirmed Mixer request."""
+"""Launch the independent vendor setup only for an installed package declaration."""
 import hashlib
 import io
 import os
@@ -44,20 +44,38 @@ def launch(path):
 
 
 def register(server):
-    @server.app.post('/api/audio/vb-cable')
+    @server.app.post('/api/audio/setup')
     def start_cable_setup():
         if sys.platform != 'win32':
             return jsonify(error='VB-CABLE setup requires Windows.'), 400
-        if request.get_json(silent=True) != {'consent': 'open-vb-cable-46'}:
-            return jsonify(error='Confirm VB-CABLE setup in Mixer first.'), 400
+        body = request.get_json(silent=True)
+        if (not isinstance(body, dict) or set(body) != {'packageId','widgetKey','trigger'}
+                or any(not isinstance(value, str) or not value for value in body.values())
+                or body['trigger'] not in ('firstOpen','manual')):
+            return jsonify(error='Invalid dependency request.'), 400
+        record = server.store.records().get(body['packageId'] + ':pc', {})
+        widget = next((w for w in record.get('widgets', []) if w['id'] == body['widgetKey']), {})
+        audio = widget.get('studio', {}).get('program', {}).get('pc', {}).get('audio', {})
+        setup = audio.get('setup', {})
+        if (setup.get('provider') != 'vb-cable-46' or
+                (body['trigger'] == 'firstOpen' and setup.get('trigger') != 'firstOpen')):
+            return jsonify(error='This widget has no matching setup request.'), 403
         if not _lock.acquire(blocking=False):
             return jsonify(error='Setup is already starting.'), 409
         try:
+            marker = server.DATA_DIR / 'audio' / 'vb-cable-46.requested'
+            if body['trigger'] == 'firstOpen' and marker.exists():
+                return jsonify(opened=False)
             from local_audio import endpoints
             import sounddevice
             if endpoints(sounddevice)['output']:
-                return jsonify(error='VB-CABLE is already available. Choose CABLE Input.'), 409
+                return jsonify(error='The audio destination is already available.'), 409
             try:
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    marker.touch(exist_ok=body['trigger'] == 'manual')
+                except FileExistsError:
+                    return jsonify(opened=False)
                 path = prepare(download())
             except ValueError as exc:
                 return jsonify(error=str(exc)), 502

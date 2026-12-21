@@ -113,7 +113,7 @@ class OfflineTests(unittest.TestCase):
 
 
 class SetupTests(unittest.TestCase):
-    def test_setup_requires_windows_consent_and_no_existing_route(self):
+    def test_setup_requires_windows_package_binding_and_no_existing_route(self):
         import sys
         from types import SimpleNamespace
         from unittest.mock import Mock
@@ -122,8 +122,13 @@ class SetupTests(unittest.TestCase):
         server = SimpleNamespace(app=Flask(__name__))
         cable_setup.register(server)
         client = server.app.test_client()
-        path = '/api/audio/vb-cable'
-        body = {'consent':'open-vb-cable-46'}
+        path = '/api/audio/setup'
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        server.DATA_DIR = Path(folder.name)
+        server.store = Mock()
+        server.store.records.return_value = {}
+        body = dict(packageId='example',widgetKey='clips',trigger='firstOpen')
         with patch.dict(sys.modules, sounddevice=Mock()), patch('local_audio.endpoints') as devices, \
                 patch.object(cable_setup,'download') as download, patch.object(cable_setup,'launch') as launch:
             with patch.object(sys,'platform','linux'):
@@ -131,6 +136,12 @@ class SetupTests(unittest.TestCase):
             with patch.object(sys,'platform','win32'):
                 self.assertEqual(client.post(path,json={}).status_code,400)
                 self.assertEqual(client.post(path,json=dict(body,url='ignored')).status_code,400)
+                self.assertEqual(client.post(path,json=body).status_code,403)
+                setup = dict(provider='vb-cable-46',trigger='manual')
+                widget = dict(id='clips',studio=dict(program=dict(pc=dict(audio=dict(setup=setup)))))
+                server.store.records.return_value = {'example:pc':dict(widgets=[widget])}
+                self.assertEqual(client.post(path,json=body).status_code,403)
+                setup['trigger'] = 'firstOpen'
                 devices.return_value = {'output':[{}]}
                 self.assertEqual(client.post(path,json=body).status_code,409)
                 download.assert_not_called()
@@ -138,10 +149,17 @@ class SetupTests(unittest.TestCase):
                 download.return_value = b'x'*cable_setup.SIZE
                 self.assertEqual(client.post(path,json=body).status_code,502)
                 launch.assert_not_called()
+                self.assertFalse(client.post(path,json=body).json['opened'])
+                download.assert_called_once()
+                body['trigger'] = 'manual'
                 with patch.object(cable_setup,'prepare',return_value='mock'):
                     self.assertTrue(client.post(path,json=body).json['opened'])
                     launch.assert_called_once_with('mock')
                     exc=OSError()
                     exc.winerror=1223
                     launch.side_effect=exc
+                    (server.DATA_DIR / 'audio' / 'vb-cable-46.requested').unlink()
+                    body['trigger'] = 'firstOpen'
                     self.assertEqual(client.post(path,json=body).status_code,409)
+                    self.assertFalse(client.post(path,json=body).json['opened'])
+                    self.assertEqual(launch.call_count,2)

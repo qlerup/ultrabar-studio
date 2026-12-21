@@ -146,7 +146,15 @@ def validate(panel, kind):
         audio = pc['audio']
         require(kind == 'scene' and 'expanded' in panel.get('layout', {}) and 'live' not in panel,
                 'audio requires an expanded scene.')
-        keys(audio, ('clips','stop','slots','microphone','output','monitor','voiceGain','clipGain'))
+        keys(audio, ('clips','stop','slots','microphone','output','monitor','voiceGain','clipGain'), ('setup',))
+        if 'setup' in audio:
+            setup = audio['setup']
+            messages = ('missing','retry','starting','opened','ready','linux')
+            keys(setup, ('provider','trigger',*messages))
+            require(setup['provider'] == 'vb-cable-46' and setup['trigger'] in ('firstOpen','manual'),
+                    'unsupported audio dependency or trigger.')
+            for key in messages:
+                label(setup[key], 240)
         integer(audio['slots'], 2, 5)
         clips = audio['clips']
         require(isinstance(clips, dict) and 1 <= len(clips) <= 16, 'declare 1-16 clips.')
@@ -208,6 +216,8 @@ def validate(panel, kind):
 
 
 def require_version(widgets, version):
+    if any('setup' in w.get('studio', {}).get('program', {}).get('pc', {}).get('audio', {}) for w in widgets):
+        require(version >= (0,52,99), 'audio setup requires Studio 0.52.99 or later.')
     if any('audio' in w.get('studio', {}).get('program', {}).get('pc', {}) for w in widgets):
         require(version >= (0,52,97), 'audio requires Studio 0.52.97 or later.')
     if any('program' in w.get('studio', {}) for w in widgets):

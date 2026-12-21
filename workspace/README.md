@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.98 for Windows and Ubuntu
+# UltraBar Studio — 0.52.99 for Windows and Ubuntu
+
+## 0.52.99 update
+
+Audio widgets now decide whether and when to offer a driver. Update Soundboard to 1.0.1 to start the independent VB-Audio installer on first opening Mixer without CABLE Input. Windows prompts for administrator approval. Cancellation leaves a manual retry. Packages without a setup declaration never request installation.
 
 ## 0.52.98 update
 

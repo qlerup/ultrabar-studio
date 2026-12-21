@@ -10,38 +10,31 @@ window.studioPackageUI=(()=>{
     if(!deviceRequest)deviceRequest=api('/api/audio/devices').then(r=>r.json()).finally(()=>deviceRequest=null);
     return deviceRequest;
   }
-  function offerCable(panel){
-    const status=node('small','muted','No CABLE Input found. VB-CABLE connects the mixer to your chat app.');
+  const setupRequests=new Map();
+  function audioSetup(panel,options){
+    const {audio:{setup},packageId,widgetKey}=options;
+    const key=JSON.stringify([packageId,widgetKey,setup.provider]);
+    const status=node('small','muted',setup.missing);
     status.setAttribute('role','status');
-    const setup=button('Set up VB-CABLE',()=>{
-      const dialog=node('dialog','studio-connections-dialog');
-      const heading=node('h3','','Open VB-CABLE setup?');
-      heading.id='cable-title';
-      dialog.setAttribute('aria-labelledby',heading.id);
-      const cancel=button('Cancel',()=>dialog.close());
-      const accept=button('Download and open setup',async()=>{
-        dialog.close();
-        setup.disabled=true;
-        status.textContent='Downloading and verifying VB-CABLE?';
-        try{
-          await api('/api/audio/vb-cable',{method:'POST',body:JSON.stringify({consent:'open-vb-cable-46'}),signal:null});
-          status.textContent='Setup opened. Choose Install Driver, then restart Windows. Select CABLE Input here and CABLE Output in your chat app.';
-          setup.hidden=true;
-        }catch(error){
-          status.textContent=error.message;
-          setup.disabled=false;
-        }
-      },'primary');
-      const actions=node('div','studio-connections-heading');
-      actions.append(cancel,accept);
-      dialog.append(heading,
-        node('p','','Studio will download VB-CABLE Driver Pack 46 (1.3 MB) directly from download.vb-audio.com and verify the files. VB-CABLE is donationware from VB-Audio.'),
-        node('p','','Windows will ask for administrator approval. Choose Install Driver in the separate setup window, then restart Windows when ready. If setup offers to remove an existing driver, cancel and check your Windows sound settings.'),
-        actions);
-      dialog.onclose=()=>dialog.remove();
-      document.body.append(dialog);dialog.showModal();cancel.focus();
-    });
-    panel.append(status,setup);
+    const retry=button(setup.retry,()=>run('manual'));
+    panel.append(status,retry);
+    async function run(trigger){
+      if(!panel.isConnected)return;
+      if(trigger==='manual')setupRequests.delete(key);
+      if(!setupRequests.has(key)){
+        setupRequests.set(key,api('/api/audio/setup',{method:'POST',
+          body:JSON.stringify({packageId,widgetKey,trigger}),signal:null}).then(r=>r.json()));
+      }
+      retry.disabled=true;
+      status.textContent=setup.starting;
+      try{
+        const result=await setupRequests.get(key);
+        status.textContent=result.opened?setup.opened:setup.missing;
+      }catch(error){
+        status.textContent=error.message;
+      }finally{retry.disabled=false;}
+    }
+    if(setup.trigger==='firstOpen'&&packageId&&widgetKey)run('firstOpen');
   }
   function fields(panel,schema,values,changed,options={}){
     const {sources={},metrics={},prefix='setting',owner=prefix,beforeTab}=options;
@@ -117,9 +110,9 @@ window.studioPackageUI=(()=>{
           for(const d of devices[role])option(select,d.id,d.name);
           if(value&&!devices[role].some(d=>d.id===value))option(select,value,'Unavailable - reselect device');
           select.value=value;
-          if(role==='output'){
-            if(devices.windows&&!devices.output.length)offerCable(row);
-            else row.append(node('small','muted',devices.windows?'Select CABLE Input here. Use CABLE Output as the microphone in your chat app.':'Choose a virtual sink and use its monitor as the chat microphone.'));
+          if(role==='output'&&audio.setup){
+            if(devices.windows&&!devices.output.length)audioSetup(row,options);
+            else row.append(node('small','muted',devices.windows?audio.setup.ready:audio.setup.linux));
           }
         }).catch(error=>notice(error.message,true));
         continue;

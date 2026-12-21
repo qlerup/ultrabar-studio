@@ -601,7 +601,7 @@
     const picker=target=>packageUI.picker(target,binding,spec,update);
     if(descriptor.connection && !descriptor.connection.tab)picker(panel);
     const pc=descriptor.program?.pc;
-    const fieldOptions={audio:pc?.audio,photos:(...args)=>renderPhotoPicker(...args,pc?.album?.removeLabel),
+    const fieldOptions={audio:pc?.audio,packageId:binding.packageId,widgetKey:binding.widgetKey,photos:(...args)=>renderPhotoPicker(...args,pc?.album?.removeLabel),
       allDrivesLabel:pc?.drives?.allLabel,sources:descriptor.sources,metrics:pcMetrics,prefix:'widget-setting',
       owner:JSON.stringify([binding.packageId,binding.widgetKey]),beforeTab:(target,id)=>{
         if(descriptor.connection?.tab===id)picker(target);
