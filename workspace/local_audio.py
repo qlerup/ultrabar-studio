@@ -31,11 +31,14 @@ def endpoints(driver):
 
 
 def register(server):
+    import cable_setup
+    cable_setup.register(server)
+
     @server.app.get('/api/audio/devices')
     def devices():
         try:
             import sounddevice
-            return jsonify(endpoints(sounddevice))
+            return jsonify(dict(endpoints(sounddevice), windows=sys.platform == 'win32'))
         except Exception:
             return jsonify(error='Audio devices unavailable. Check your drivers and restart Studio.'), 503
 

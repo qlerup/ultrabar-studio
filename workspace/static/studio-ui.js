@@ -10,6 +10,39 @@ window.studioPackageUI=(()=>{
     if(!deviceRequest)deviceRequest=api('/api/audio/devices').then(r=>r.json()).finally(()=>deviceRequest=null);
     return deviceRequest;
   }
+  function offerCable(panel){
+    const status=node('small','muted','No CABLE Input found. VB-CABLE connects the mixer to your chat app.');
+    status.setAttribute('role','status');
+    const setup=button('Set up VB-CABLE',()=>{
+      const dialog=node('dialog','studio-connections-dialog');
+      const heading=node('h3','','Open VB-CABLE setup?');
+      heading.id='cable-title';
+      dialog.setAttribute('aria-labelledby',heading.id);
+      const cancel=button('Cancel',()=>dialog.close());
+      const accept=button('Download and open setup',async()=>{
+        dialog.close();
+        setup.disabled=true;
+        status.textContent='Downloading and verifying VB-CABLE?';
+        try{
+          await api('/api/audio/vb-cable',{method:'POST',body:JSON.stringify({consent:'open-vb-cable-46'}),signal:null});
+          status.textContent='Setup opened. Choose Install Driver, then restart Windows. Select CABLE Input here and CABLE Output in your chat app.';
+          setup.hidden=true;
+        }catch(error){
+          status.textContent=error.message;
+          setup.disabled=false;
+        }
+      },'primary');
+      const actions=node('div','studio-connections-heading');
+      actions.append(cancel,accept);
+      dialog.append(heading,
+        node('p','','Studio will download VB-CABLE Driver Pack 46 (1.3 MB) directly from download.vb-audio.com and verify the files. VB-CABLE is donationware from VB-Audio.'),
+        node('p','','Windows will ask for administrator approval. Choose Install Driver in the separate setup window, then restart Windows when ready. If setup offers to remove an existing driver, cancel and check your Windows sound settings.'),
+        actions);
+      dialog.onclose=()=>dialog.remove();
+      document.body.append(dialog);dialog.showModal();cancel.focus();
+    });
+    panel.append(status,setup);
+  }
   function fields(panel,schema,values,changed,options={}){
     const {sources={},metrics={},prefix='setting',owner=prefix,beforeTab}=options;
     if(schema.tabs){
@@ -73,7 +106,8 @@ window.studioPackageUI=(()=>{
       }
       const role=audio && ['microphone','output','monitor'].find(k=>audio[k]===field.key);
       if(role){
-        const row=node('label','property-field',field.label),select=node('select');
+        const row=node('div','property-field',field.label),select=node('select');
+        select.setAttribute('aria-label',field.label);
         option(select,'',role==='output'?'Select audio destination':'Off');
         row.append(select);
         if(role==='microphone')row.append(node('small','muted','Deploy sends your microphone to the selected virtual output while Studio is connected, even when folded. Stop only ends the clip.'));
@@ -83,7 +117,10 @@ window.studioPackageUI=(()=>{
           for(const d of devices[role])option(select,d.id,d.name);
           if(value&&!devices[role].some(d=>d.id===value))option(select,value,'Unavailable - reselect device');
           select.value=value;
-          if(role==='output'&&!devices.output.length)row.append(node('small','muted','No virtual output found. Install VB-CABLE on Windows and restart Studio.'));
+          if(role==='output'){
+            if(devices.windows&&!devices.output.length)offerCable(row);
+            else row.append(node('small','muted',devices.windows?'Select CABLE Input here. Use CABLE Output as the microphone in your chat app.':'Choose a virtual sink and use its monitor as the chat microphone.'));
+          }
         }).catch(error=>notice(error.message,true));
         continue;
       }

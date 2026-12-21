@@ -110,3 +110,38 @@ class OfflineTests(unittest.TestCase):
                 self.assertEqual(bool(np.any(out)),active)
             player.close()
             self.assertFalse(player.cards)
+
+
+class SetupTests(unittest.TestCase):
+    def test_setup_requires_windows_consent_and_no_existing_route(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from flask import Flask
+        import cable_setup
+        server = SimpleNamespace(app=Flask(__name__))
+        cable_setup.register(server)
+        client = server.app.test_client()
+        path = '/api/audio/vb-cable'
+        body = {'consent':'open-vb-cable-46'}
+        with patch.dict(sys.modules, sounddevice=Mock()), patch('local_audio.endpoints') as devices, \
+                patch.object(cable_setup,'download') as download, patch.object(cable_setup,'launch') as launch:
+            with patch.object(sys,'platform','linux'):
+                self.assertEqual(client.post(path,json=body).status_code,400)
+            with patch.object(sys,'platform','win32'):
+                self.assertEqual(client.post(path,json={}).status_code,400)
+                self.assertEqual(client.post(path,json=dict(body,url='ignored')).status_code,400)
+                devices.return_value = {'output':[{}]}
+                self.assertEqual(client.post(path,json=body).status_code,409)
+                download.assert_not_called()
+                devices.return_value = {'output':[]}
+                download.return_value = b'x'*cable_setup.SIZE
+                self.assertEqual(client.post(path,json=body).status_code,502)
+                launch.assert_not_called()
+                with patch.object(cable_setup,'prepare',return_value='mock'):
+                    self.assertTrue(client.post(path,json=body).json['opened'])
+                    launch.assert_called_once_with('mock')
+                    exc=OSError()
+                    exc.winerror=1223
+                    launch.side_effect=exc
+                    self.assertEqual(client.post(path,json=body).status_code,409)

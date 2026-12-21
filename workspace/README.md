@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.97 for Windows and Ubuntu
+# UltraBar Studio — 0.52.98 for Windows and Ubuntu
+
+## 0.52.98 update
+
+The Windows Mixer offers a separate VB-CABLE setup when no compatible output is available. Approve the download to open the verified VB-Audio installer. Select Install Driver and restart Windows after setup. Choose CABLE Input in Studio and CABLE Output in your chat app. Existing audio widgets work without redeployment to access setup. Ubuntu users see virtual sink guidance.
 
 ## 0.52.97 update
 
