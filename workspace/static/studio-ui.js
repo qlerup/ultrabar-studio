@@ -5,6 +5,11 @@ window.studioPackageUI=(()=>{
   const button=(label,run,cls='')=>{const b=node('button',cls,label);b.type='button';b.onclick=run;return b;};
   const option=(select,value,label)=>{const o=node('option','',label);o.value=value;select.append(o);};
   const selectedTabs=new Map();
+  let deviceRequest;
+  function audioDevices(){
+    if(!deviceRequest)deviceRequest=api('/api/audio/devices').then(r=>r.json()).finally(()=>deviceRequest=null);
+    return deviceRequest;
+  }
   function fields(panel,schema,values,changed,options={}){
     const {sources={},metrics={},prefix='setting',owner=prefix,beforeTab}=options;
     if(schema.tabs){
@@ -48,6 +53,40 @@ window.studioPackageUI=(()=>{
     }
     for(const field of schema.fields){
       const value=values[field.key]??field.default;
+      const audio=options.audio;
+      if(audio && Object.hasOwn(audio.clips,field.key)){
+        const row=node('div','property-field',field.label);
+        const file=node('input');file.type='file';file.accept='.mp3,audio/mpeg';
+        file.onchange=async()=>{
+          if(!file.files.length)return;
+          if(file.files[0].size>3000000){notice('Select an MP3 under 3 MB.',true);file.value='';return;}
+          const form=new FormData();form.append('clip',file.files[0]);
+          file.disabled=true;
+          try{
+            const data=await (await api('/api/audio/clips',{method:'POST',body:form})).json();
+            if(file.isConnected)changed(field.key,data.value);
+          }catch(error){notice(error.message,true);}
+          finally{file.disabled=false;}
+        };
+        if(value)row.append(node('span','',value.slice(65)),button('Remove',()=>changed(field.key,'')));
+        row.append(file);panel.append(row);continue;
+      }
+      const role=audio && ['microphone','output','monitor'].find(k=>audio[k]===field.key);
+      if(role){
+        const row=node('label','property-field',field.label),select=node('select');
+        option(select,'',role==='output'?'Select audio destination':'Off');
+        row.append(select);
+        if(role==='microphone')row.append(node('small','muted','Deploy sends your microphone to the selected virtual output while Studio is connected, even when folded. Stop only ends the clip.'));
+        panel.append(row);
+        select.onchange=()=>changed(field.key,select.value);
+        audioDevices().then(devices=>{
+          for(const d of devices[role])option(select,d.id,d.name);
+          if(value&&!devices[role].some(d=>d.id===value))option(select,value,'Unavailable - reselect device');
+          select.value=value;
+          if(role==='output'&&!devices.output.length)row.append(node('small','muted','No virtual output found. Install VB-CABLE on Windows and restart Studio.'));
+        }).catch(error=>notice(error.message,true));
+        continue;
+      }
       if(sources[field.key]==='local.photos'){
         options.photos(panel,field,value,next=>changed(field.key,next));
         continue;

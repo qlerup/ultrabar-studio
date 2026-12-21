@@ -129,7 +129,7 @@ def validate(panel, kind):
     keys(program, ('api', 'pc'), ('core',))
     integer(program['api'], 1, 1)
     pc, core = program['pc'], program.get('core', {})
-    keys(pc, (), ('values', 'album', 'drives', 'entityPicker'))
+    keys(pc, (), ('values', 'album', 'drives', 'entityPicker', 'audio'))
     keys(core, (), ('sequence', 'feedback'))
     require(pc, 'supply PC instructions.')
     fields = {f['key']: f for f in panel.get('settings', {}).get('fields', [])}
@@ -142,6 +142,30 @@ def validate(panel, kind):
         roots.add('entity')
     if 'live' in panel:
         roots.add('live')
+    if 'audio' in pc:
+        audio = pc['audio']
+        require(kind == 'scene' and 'expanded' in panel.get('layout', {}) and 'live' not in panel,
+                'audio requires an expanded scene.')
+        keys(audio, ('clips','stop','slots','microphone','output','monitor','voiceGain','clipGain'))
+        integer(audio['slots'], 2, 5)
+        clips = audio['clips']
+        require(isinstance(clips, dict) and 1 <= len(clips) <= 16, 'declare 1-16 clips.')
+        for box in [*clips.values(), audio['stop']]:
+            require(isinstance(box,list) and len(box)==4, 'expected a tap rectangle.')
+            for i, v in enumerate(box):
+                integer(v, 0 if i < 2 else 1, 1000)
+            require(box[0]+box[2]<=1000 and box[1]+box[3]<=1000, 'tap outside panel.')
+        roles = [audio[k] for k in ('microphone','output','monitor','voiceGain','clipGain')]
+        names = list(clips) + roles
+        require(all(isinstance(k,str) and k in fields and NAME.fullmatch(k) for k in names)
+                and len(set(names)) == len(names), 'use distinct audio fields.')
+        for k in names[:-2]:
+            f = fields[k]
+            require(f['type']=='string' and f['default']=='' and f['maxLength']>=128,
+                    'audio selections must start empty.')
+        for k in roles[-2:]:
+            f = fields[k]
+            require(f['type']=='integer' and 0<=f['min']<=f['max']<=100, 'use percentage gains.')
     if 'drives' in pc:
         require(kind == 'disk' and panel.get('sources', {}).get('drive') == 'pc.drives',
                 'drive paging requires the drive source.')
@@ -184,6 +208,8 @@ def validate(panel, kind):
 
 
 def require_version(widgets, version):
+    if any('audio' in w.get('studio', {}).get('program', {}).get('pc', {}) for w in widgets):
+        require(version >= (0,52,97), 'audio requires Studio 0.52.97 or later.')
     if any('program' in w.get('studio', {}) for w in widgets):
         require(version >= MIN_STUDIO, 'requires Studio 0.52.95 or later.')
 

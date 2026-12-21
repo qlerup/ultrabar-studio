@@ -99,3 +99,11 @@ Declare an enabled, exported `.StudioActivityReceiver` protected by `android.per
 2. Keep the same Studio build. Change an expression, label, track or layout in the package. Keep its IDs and setting keys. Increase the release version, rebuild and sign an APK if applicable and refresh any declared checksums.
 3. Reinstall the updated package. Verify the changed preview and existing card settings. Test independent instances, both sizes and any missing input or offline state. Use an authorized test Core for hardware acceptance.
 4. Publish one stable app release and one Store submission. A new platform release is necessary only when a required operation, provider or protocol is absent from the host.
+
+## Local audio for expanded scenes
+
+Studio 0.52.97 adds program API 1 pc.audio to scene widgets with an expanded layout. See [Soundboard](https://github.com/qlerup/ultrabar-soundboard) for a complete example. Use slots (2?5), clips (1?16 distinct setting names mapped to tap rectangles), stop (one rectangle), microphone, output, monitor, voiceGain and clipGain. Each rectangle is [left, top, width, height] in thousandths of the expanded panel. Stop is checked first. Match each rectangle to the corresponding artwork. A new clip replaces the playing one.
+
+Use distinct string fields with empty defaults and maxLength 128 for the clips and three devices. Use integer percentages for both gain fields. In the layout, {settings.fieldName} displays the selected clip label. Package code cannot provide paths, executable actions or default devices. Studio imports MP3 files up to 3,000,000 bytes and 60 seconds into its local audio directory. The profile stores references and labels. The PC validates deployed selections, resolves taps by placement and current session, and mixes at 48 kHz. A preview never starts audio.
+
+On Windows the destination is VB-CABLE. On Ubuntu configure a virtual sink and select its monitor as the chat input. Use headphones for optional local monitoring. Microphone selection is opt-in. The microphone remains routed while connected, including folded cards and other profiles. Remove the selection and deploy again to disable it. Stop affects clips only. Cards sharing a destination must share voice settings and monitoring.

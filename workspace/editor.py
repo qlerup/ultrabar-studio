@@ -681,6 +681,11 @@ def register_editor(server):
             core_layouts = core_widget_layouts(compact_profiles)
             from native_widgets import specifications
             server.bambu.validate(specifications(draft['profiles']))
+            import local_audio
+            try:
+                local_audio.preflight(server, specifications(draft['profiles']))
+            except (ValueError, OSError, RuntimeError) as exc:
+                return jsonify(error=str(exc)), 400
             validate_background(draft.get('background_apps',[]))
             app_settings.validate_all(server,draft.get('app_settings',{}))
             vivo.validate(draft.get('vivo_screens',{}),draft['profiles'])

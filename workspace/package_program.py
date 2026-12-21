@@ -15,6 +15,8 @@ def bind(spec, panel, kind):
     validate(panel, kind)
     program = panel['program']
     spec['_program'] = program['pc']
+    if 'audio' in spec['_program']:
+        spec['expandedSlots'] = spec['_program']['audio']['slots']
     core = program.get('core', {})
     if 'feedback' in core:
         spec['_feedback'] = core['feedback']

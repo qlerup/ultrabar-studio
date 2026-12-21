@@ -1,0 +1,112 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from unittest.mock import patch
+from audio_mixer import Mixer, decode
+
+
+class OfflineTests(unittest.TestCase):
+    def test_mix(self):
+        m = Mixer()
+        mic = np.full((4, 1), .25, np.float32)
+        out = np.empty((4, 2), np.float32)
+        monitor = np.empty_like(out)
+        clip = np.full((6, 2), .5, np.float32)
+        m.play(clip)
+        m.render(mic, out, monitor, clip_gain=1)
+        np.testing.assert_equal(out, .75)
+        np.testing.assert_equal(monitor, .5)
+        m.render(mic, out, monitor, clip_gain=1)
+        np.testing.assert_equal(out[2:], .25)
+        np.testing.assert_equal(monitor[2:], 0)
+        m.play(clip)
+        m.render(mic, out, monitor, clip_gain=2)
+        np.testing.assert_equal(out, 1)
+        m.stop()
+        m.render(mic, out, monitor)
+        np.testing.assert_equal(out, .25)
+        np.testing.assert_equal(monitor, 0)
+
+    def test_decode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.mp3"
+            sf.write(path, np.zeros(4410, np.float32), 44100)
+            data = decode(path)
+            self.assertEqual(data.shape, (4800, 2))
+            self.assertEqual(data.dtype, np.float32)
+            sf.write(path, data, 48000, format="WAV")
+            with self.assertRaises(ValueError):
+                decode(path)
+
+    @patch("sys.platform", "win32")
+    def test_virtual_route(self):
+        from contextlib import nullcontext
+        from unittest.mock import Mock
+        from audio_routing import route
+        driver = Mock()
+        driver.query_devices.side_effect = lambda i, d: dict(
+            hostapi=0, name=["Mic", "CABLE Input (VB-Audio Virtual Cable)", "Headset"][i])
+        driver.query_hostapis.return_value = {"name": "Windows WASAPI"}
+        driver.Stream.return_value = nullcontext()
+        driver.OutputStream.return_value = nullcontext()
+        mixer = Mixer()
+        with self.assertRaises(ValueError), route(mixer, 0, 2, driver=driver):
+            pass
+        driver.Stream.assert_not_called()
+        with route(mixer, 0, 1, 2, driver=driver):
+            mixer.play(np.full((480, 2), .5, np.float32))
+            out = np.empty((480, 2), np.float32)
+            mic = np.full((480, 1), .25, np.float32)
+            driver.Stream.call_args.kwargs["callback"](mic, out, 480, None, None)
+            np.testing.assert_allclose(out, .575)
+            driver.OutputStream.call_args.kwargs["callback"](out, 480, None, None)
+            np.testing.assert_allclose(out, .325)
+
+    def test_import_and_trigger(self):
+        import io
+        import sys
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from flask import Flask
+        import local_audio
+        driver = Mock()
+        devices = [dict(hostapi=0, name="CABLE Input (VB-Audio Virtual Cable)",
+                                                   max_input_channels=0, max_output_channels=2)]
+        driver.query_devices.side_effect = lambda *args: devices[args[0]] if args else devices
+        driver.query_hostapis.return_value = dict(name="Windows WASAPI")
+        driver.OutputStream.return_value = nullcontext()
+        with tempfile.TemporaryDirectory() as folder, patch.dict(sys.modules, sounddevice=driver):
+            server = SimpleNamespace(app=Flask(__name__), DATA_DIR=Path(folder))
+            local_audio.register(server)
+            client = server.app.test_client()
+            dest = client.get('/api/audio/devices').json['output'][0]['id']
+            raw = io.BytesIO()
+            sf.write(raw, np.full(4800,.25,np.float32),48000,format='MP3')
+            raw.seek(0)
+            response = client.post('/api/audio/clips',data={'clip':(raw,'One.mp3')})
+            self.assertEqual(response.status_code,200)
+            clip = response.json['value']
+            self.assertTrue(clip.endswith('|One'))
+            audio = dict(clips={'a':[0,0,500,500]},stop=[500,0,500,500],
+                         microphone='mic',output='out',monitor='mon',voiceGain='v',clipGain='c')
+            settings = dict(a=clip,mic='',out=dest,mon='',v=100,c=70)
+            specs = {'one':dict(_program=dict(audio=audio),packageSettings=settings)}
+            widgets = {'one':{}}
+            player = local_audio.Playback(Path(folder))
+            player.sync(specs,widgets)
+            self.assertFalse(player.error,player.error)
+            driver.Stream.assert_not_called()
+            self.assertNotIn(clip,str(widgets))
+            token = widgets['one']['_audioPads']['token']
+            out = np.empty((480,2),np.float32)
+            callback = driver.OutputStream.call_args.kwargs['callback']
+            for index,nonce,active in [(1,'stale',False),(-1,token,False),(1,token,True),(0,token,False)]:
+                player.event(dict(widgetId='one',index=index,audioToken=nonce))
+                callback(out,480,None,None)
+                self.assertEqual(bool(np.any(out)),active)
+            player.close()
+            self.assertFalse(player.cards)

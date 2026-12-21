@@ -561,6 +561,8 @@ def backup():
     return send_file(path, as_attachment=True, download_name='ultrabar-profil-backup.xml')
 
 
+import local_audio
+local_audio.register(sys.modules[__name__])
 from editor import register_editor
 register_editor(sys.modules[__name__])
 from pc import register_pc

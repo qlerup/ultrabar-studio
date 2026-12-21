@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.96 for Windows and Ubuntu
+# UltraBar Studio — 0.52.97 for Windows and Ubuntu
+
+## 0.52.97 update
+
+Widgets can select local MP3 clips and trigger playback from an expanded panel. Select the input and destination explicitly. On Windows choose VB-CABLE for voice chat. The microphone stays active while the configured card is deployed and Studio is connected, even when folded. Clear the microphone and deploy again to disable it. Stop ends only the current clip.
 
 ## 0.52.96 update
 

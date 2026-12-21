@@ -309,6 +309,40 @@ public final class BambuTile {
                     if(packageFrame!=null)PackageScene.draw(this,canvas,packageFrame,sceneImages);
                 }
             };
+            packageView.setOnTouchListener(new View.OnTouchListener(){
+                float downX,downY;
+                JSONObject pressed;
+                public boolean onTouch(View view,MotionEvent event){
+                    String key=spec.optString("_widgetId");
+                    JSONObject active=widgetSpecs.optJSONObject(key);
+                    JSONObject pads=active==null?null:active.optJSONObject("_audioPads");
+                    if(pads==null || SystemClock.elapsedRealtime()-received>=10000)return false;
+                    int action=event.getActionMasked();
+                    if(action==MotionEvent.ACTION_DOWN){
+                        downX=event.getX(); downY=event.getY(); pressed=pads;
+                    }else if(action==MotionEvent.ACTION_UP && pressed!=null &&
+                            pressed.optString("token").equals(pads.optString("token")) &&
+                            Math.hypot(event.getX()-downX,event.getY()-downY)<ViewConfiguration.get(view.getContext()).getScaledTouchSlop()){
+                        float x=1000*downX/view.getWidth(),y=1000*downY/view.getHeight();
+                        JSONArray boxes=pads.optJSONArray("boxes");
+                        for(int i=0;boxes!=null && i<boxes.length();i++){
+                            JSONArray b=boxes.optJSONArray(i);
+                            if(b==null || x<b.optInt(0) || x>=b.optInt(0)+b.optInt(2) ||
+                                y<b.optInt(1) || y>=b.optInt(1)+b.optInt(3))continue;
+                            synchronized(BambuTile.class){
+                                try{
+                                    if(commands.size()<16)commands.add(new JSONObject().put("widgetId",key)
+                                        .put("audioToken",pads.optString("token")).put("index",i)
+                                        .put("createdAt",System.currentTimeMillis()));
+                                }catch(org.json.JSONException ignored){}
+                            }
+                            view.setAlpha(.75f);view.animate().alpha(1f).setDuration(125).start();
+                            break;
+                        }
+                    }else if(action!=MotionEvent.ACTION_MOVE)pressed=null;
+                    return true;
+                }
+            });
             packageView.setVisibility(GONE);
             body.addView(packageView,0,new LinearLayout.LayoutParams(-1,0,1));
             if (guide != null) {

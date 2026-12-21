@@ -138,6 +138,12 @@ def make(layout,size,spec,metrics,printer,title,now,art=None):
     if size=='expanded' or isinstance(layout[size],dict):
         from package_panel import paint
         settings={**spec,**spec.get('packageSettings',{})}
+        audio = spec.get('_program', {}).get('audio')
+        if audio:
+            for field in audio['clips']:
+                settings[field] = settings.get(field, '').partition('|')[2]
+            for role in ('microphone','output','monitor'):
+                settings.pop(audio[role], None)
         values=readings(spec,metrics,printer,title,now,size=='small' and '_program' in spec)
         public_settings={k:v for k,v in settings.items() if not k.startswith('_')}
         slots=spec.get('expandedSlots',3)

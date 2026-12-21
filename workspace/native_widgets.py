@@ -372,6 +372,8 @@ class NativeWidgets:
         from live_interactions import Interactions
         interactions = Interactions()
         previous_bindings = None
+        from local_audio import Playback
+        audio = Playback(self.server.DATA_DIR)
 
         def wake_core():
             try:
@@ -408,6 +410,7 @@ class NativeWidgets:
                     route_missing = port and not has_widget_forward(adb, target, port)
                     if session is None or session.is_detached or pid != new_pid or route_missing:
                         self.ready.clear()
+                        audio.close()
                         if adb('-s', target, 'shell', 'getprop', 'ro.serialno') != self.device_id:
                             self.status = 'Core identity changed; reconnect in Studio'
                             return
@@ -443,6 +446,9 @@ class NativeWidgets:
                                 self.status = 'Native widgets connected'
                                 self.last_error = None
                                 self.ready.set()
+                            elif msg.get('type') == 'send' and 'audioAction' in msg.get('payload', {}):
+                                if self.ready.is_set() and specs is self.specs:
+                                    audio.event(msg['payload']['audioAction'])
                             elif msg.get('type') == 'send' and 'pageAction' in msg.get('payload', {}):
                                 interactions.turn(msg['payload']['pageAction'])
                             elif msg.get('type') == 'send' and isinstance(msg.get('payload'), dict) and 'bambuAction' in msg['payload']:
@@ -498,6 +504,8 @@ class NativeWidgets:
                                 if pcm and not self.stop.is_set():
                                     call_runtime('play_print_alert', pcm)
                     widgets = widget_presentation.apply(specs, presentations, {'bambu-lan': printers})
+                    if session_ready.is_set():
+                        audio.sync(specs, widgets)
                     self.server.ha_bridge.attach(widgets)
                     models = {printer.get('model') for printer in printers.values()}
                     images = {model: image for model in models if (image := thumbnail(model))}
@@ -530,6 +538,8 @@ class NativeWidgets:
                             for size in layout:
                                 spec['_scene'][size+'Offline']=widget_scene.make(layout,size,dict(spec,haState=None) if spec.get('kind')=='homeassistant' else spec,{},offline,title,stamp)
                     for widget in widgets.values():
+                        if 'audio' in widget.get('_program', {}):
+                            widget.pop('packageSettings', None)
                         widget.pop('_program', None)
                     scene_images=widget_scene.compact_frames(widgets)
                     state = dict(sequence=uuid.uuid4().hex, widgets=widgets, metrics=metrics,
@@ -546,6 +556,9 @@ class NativeWidgets:
                         self.status = 'Native widgets connected'
                         self.last_error = None
                         self.ready.set()
+                    if audio.error:
+                        self.last_error = audio.error
+                        self.status = audio.error
                     if self.ready.is_set() and not self.stop.is_set():
                         banner = interactions.next()
                         if banner:
@@ -555,10 +568,12 @@ class NativeWidgets:
                     interactions.wake.clear()
                 except Exception as exc:
                     self.ready.clear()
+                    audio.close()
                     self.last_error = type(exc).__name__+': '+str(exc)
                     self.status = 'Native widget connection interrupted; retrying'
                     self.stop.wait(4)
         finally:
+            audio.close()
             if session and not session.is_detached:
                 if script is not None and applied_compact_profiles:
                     try: call_runtime('set_compact_profiles', {})
