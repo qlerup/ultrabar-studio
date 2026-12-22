@@ -58,6 +58,7 @@ Developers can submit their own supported apps, widgets and presets so other use
 <tr><td>Home Assistent Sync</td><td>Widget</td><td>1.2.0</td><td>See and control selected Home Assistant entities with capability-aware light and cover controls.</td></tr>
 <tr><td>PC Standby</td><td>App</td><td>1.2.0</td><td>Follow Studio standby and restore Wi-Fi and wireless ADB on the paired Core after a connection loss.</td></tr>
 <tr><td>Photo Slideshow</td><td>Widget</td><td>1.1.0</td><td>Stream a photo album to a large or small Core card. Choose a smooth crossfade, slide or instant change. Adjust timing, fit and playback order per card.</td></tr>
+<tr><td>Soundboard</td><td>Widget</td><td>1.0.1</td><td>Open eight MP3 pads across five CoreBAR slots. Soundboard opens VB-CABLE setup on first Mixer use if the driver is missing on Windows. Mix voice and clips with optional headphone monitoring.</td></tr>
 <tr><td>Studio Clock &amp; Date</td><td>Widget</td><td>1.4.1</td><td>A split-flap clock with hinged hour and minute plates, optional seconds and a local date. Available in Large and Small.</td></tr>
 <tr><td>Studio Drive Usage</td><td>Widget</td><td>1.4.0</td><td>Show PC drive usage, free space and capacity. Pick a single drive or rotate between drive pages at your chosen interval.</td></tr>
 <tr><td>Studio System Monitor</td><td>Widget</td><td>1.4.0</td><td>Compact card shows CPU, RAM or GPU usage. Choose Large or Small and arrange the card in the CoreBAR preview.</td></tr>
