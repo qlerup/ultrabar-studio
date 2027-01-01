@@ -12,11 +12,11 @@ RATE = 48000
 def decode(path):
     """Decode a local user-selected clip into bounded stereo float PCM."""
     path = Path(path)
-    formats = {".mp3": ("MP3",), ".wav": ("WAV", "WAVEX", "RF64")}
-    if path.suffix.lower() not in formats:
+    # The library filters by extension, but downloads can have the wrong suffix.
+    if path.suffix.lower() not in (".mp3", ".wav"):
         raise ValueError("Select MP3 or WAV")
     with sf.SoundFile(path) as audio:
-        if audio.format not in formats[path.suffix.lower()] or audio.channels not in (1, 2):
+        if audio.format not in ("MP3", "WAV", "WAVEX", "RF64") or audio.channels not in (1, 2):
             raise ValueError("Expected mono or stereo MP3 or WAV")
         rate = audio.samplerate
         samples = audio.read(rate * 60 + 1, dtype="float32", always_2d=True)

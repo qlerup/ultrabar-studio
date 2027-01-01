@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.53.0 for Windows and Ubuntu
+# UltraBar Studio — 0.53.1 for Windows and Ubuntu
+
+## 0.53.1 update
+
+Studio detects MP3 and WAV audio by content even when the file has the other extension. Existing Soundboard pads work without renaming or reimporting the files.
 
 ## 0.53.0 update
 

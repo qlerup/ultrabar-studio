@@ -37,8 +37,27 @@ class OfflineTests(unittest.TestCase):
             data = decode(path)
             self.assertEqual(data.shape, (4800, 2))
             self.assertEqual(data.dtype, np.float32)
-            sf.write(path, data, 48000, format="WAV")
-            with self.assertRaises(ValueError):
+
+    def test_detect_audio_by_content(self):
+        with tempfile.TemporaryDirectory() as folder:
+            signal = np.sin(np.arange(4410) * .1).astype(np.float32) * .4
+            for ext, other in ((".wav", ".MP3"), (".mp3", ".WAV")):
+                with self.subTest(ext=ext):
+                    path = Path(folder) / ("sample" + ext)
+                    sf.write(path, signal, 44100)
+                    expected = decode(path)
+                    self.assertGreater(np.max(np.abs(expected)), .1)
+                    np.testing.assert_array_equal(decode(path.rename(path.with_suffix(other))), expected)
+
+    def test_reject_unsupported_audio(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "sample.mp3"
+            for fmt, channels in (("FLAC", 1), ("WAV", 3)):
+                sf.write(path, np.zeros((4800, channels)), 48000, format=fmt)
+                with self.assertRaises(ValueError):
+                    decode(path)
+            path.write_bytes(b"not audio")
+            with self.assertRaises((ValueError, RuntimeError)):
                 decode(path)
 
     @patch("sys.platform", "win32")
