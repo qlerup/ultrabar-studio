@@ -150,6 +150,7 @@ class Pages:
         self.fields = list(audio['clips'])
         nav = audio['library']
         self.swipe = nav.get('swipe') is True
+        self.progress = nav.get('progress')
         self.boxes = [audio['stop'], *audio['clips'].values(), nav['previous'], nav['next'], nav['home']]
         self.root_page = 0
         self.show(-1, 0)
@@ -163,6 +164,8 @@ class Pages:
         self.start = self.page * size
         self.visible = items[self.start:self.start + size]
         self.pads = dict(token=secrets.token_hex(16), boxes=self.boxes)
+        if self.progress:
+            self.pads['progress'] = self.progress
         if self.swipe and count > 1:
             self.pads.update(previous=size + 1, next=size + 2)
         self.labels = {k: '' for k in self.fields}

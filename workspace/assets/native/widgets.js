@@ -9,6 +9,15 @@ Java.perform(function () {
     }
     const Card = Java.use('dk.ultrabarx.widgets.StudioCard');
     const Bambu = Java.use('dk.ultrabarx.widgets.BambuTile');
+    function listenForAudioProgress(){
+        recv('audioProgress', message => {
+            listenForAudioProgress();
+            Java.perform(() => {
+                if (Bambu.audioProgress) Bambu.audioProgress(JSON.stringify(message.pads));
+            });
+        });
+    }
+    listenForAudioProgress();
     let profiles = typeof studioCompactProfiles === 'undefined' ? {} : studioCompactProfiles;
     let mixedLayout = null;
     let lastLayoutError = '';

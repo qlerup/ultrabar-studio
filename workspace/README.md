@@ -2,7 +2,7 @@
 
 ## 0.53.3 update
 
-Audio widget packages now control horizontal swipes. Update Soundboard to 1.1.1 and deploy to keep swipe navigation on Core. Older packages still support their previous and next buttons.
+Studio streams MP3 and WAV files from local folders without the 60-second limit. Update Soundboard to 1.1.1 and deploy for horizontal swipes and a playback indicator that fills the active pad. Older packages still support their previous and next buttons.
 
 ## 0.53.2 update
 

@@ -15,6 +15,10 @@ public class BambuPresentationTest {
         check(BambuPresentation.audioAction(2,1,8,true,9,10)==-1);
         check(BambuPresentation.audioAction(8,90,8,true,9,10)==-1);
         check(BambuPresentation.audioAction(60,70,8,true,9,10)==-1);
+        check(BambuPresentation.audioFraction(0,48000,250)==.25f);
+        check(BambuPresentation.audioFraction(12000,48000,250)==.5f);
+        check(BambuPresentation.audioFraction(12000,48000,900)==1f);
+        check(BambuPresentation.audioFraction(0,0,500)==0f);
         check(!BambuPresentation.downward(0,5,8));
         check(!BambuPresentation.downward(60,20,8));
         check(!BambuPresentation.downward(0,-80,8));

@@ -17,6 +17,11 @@ final class BambuPresentation {
         return step > 0 ? next : step < 0 ? previous : -1;
     }
 
+    static float audioFraction(long played,long total,long elapsedMs) {
+        if (total<=0 || played<0 || elapsedMs<0) return 0f;
+        return (float)Math.min(1d, (played+48d*elapsedMs)/total);
+    }
+
     static boolean downward(float dx, float dy, float slop) {
         return dy > slop && dy > Math.abs(dx) * 1.4f;
     }

@@ -124,12 +124,16 @@ class Playback:
         self.directory = directory / 'audio'
         self.stack = ExitStack()
         self.cards = {}
+        self.active = {}
         self.current = None
         self.lock = threading.Lock()
         self.error = ''
 
     def close(self):
         with self.lock:
+            for _, mixer, _, _ in self.cards.values():
+                mixer.stop()
+            self.active.clear()
             self.cards = {}
             self.current = None
             self.stack.close()
@@ -175,6 +179,25 @@ class Playback:
         with self.lock:
             self.cards[key] = pads, mixer, clips, settings[audio['clipGain']]/100
 
+    def progress(self):
+        # Page tokens prevent an old clip from lighting a different pad after navigation.
+        result = {}
+        with self.lock:
+            for mixer, (library, item) in list(self.active.items()):
+                stream = mixer.stream
+                if stream is None or stream.error or (stream.done and stream.played >= stream.total):
+                    if stream and stream.error:
+                        self.error = 'Could not finish reading the local audio file.'
+                    del self.active[mixer]
+                    continue
+                if library.progress:
+                    for index, visible in enumerate(library.visible, 1):
+                        if visible is item:
+                            result[library.pads['token']] = dict(index=index, played=stream.played,
+                                                                 total=stream.total)
+                            break
+        return result
+
     def event(self, event):
         if not isinstance(event, dict) or type(event.get('widgetId')) is not str:
             return
@@ -190,12 +213,19 @@ class Playback:
                 return
             if not index:
                 mixer.stop()
+                self.active.pop(mixer, None)
             else:
-                from audio_mixer import decode
+                from audio_mixer import LibraryStream, decode
                 try:
                     path = clips.select(index) if isinstance(clips, audio_library.Pages) else clips[index]
                     if path:
-                        mixer.play(decode(path), gain)
+                        if isinstance(clips, audio_library.Pages):
+                            mixer.play(LibraryStream(path), gain)
+                            self.active[mixer] = clips, clips.visible[index-1]
+                        else:
+                            mixer.play(decode(path), gain)
+                            self.active.pop(mixer, None)
+                        self.error = ''
                 except (ValueError, RuntimeError, OSError):
-                    self.error = 'Could not play clip. Check the file and 60-second limit.'
+                    self.error = 'Could not play clip. Check the file and audio format.'
 

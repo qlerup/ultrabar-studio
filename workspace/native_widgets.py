@@ -438,7 +438,7 @@ class NativeWidgets:
                         script = session.create_script(f'const studioCompactProfiles = {json.dumps(applied_compact_profiles)};\n'+source)
                         interactions = Interactions()
                         session_ready = threading.Event()
-                        def message(msg, data, confirmed=session_ready):
+                        def message(msg, data, confirmed=session_ready, channel=script):
                             if confirmed is not session_ready or self.stop.is_set():
                                 return
                             if msg.get('type') == 'send' and msg['payload'].get('ready'):
@@ -449,6 +449,8 @@ class NativeWidgets:
                             elif msg.get('type') == 'send' and 'audioAction' in msg.get('payload', {}):
                                 if self.ready.is_set() and specs is self.specs:
                                     audio.event(msg['payload']['audioAction'])
+                                    if confirmed is session_ready and not session.is_detached:
+                                        channel.post(dict(type='audioProgress', pads=audio.progress()))
                                     interactions.wake.set()
                             elif msg.get('type') == 'send' and 'pageAction' in msg.get('payload', {}):
                                 interactions.turn(msg['payload']['pageAction'])
@@ -507,6 +509,8 @@ class NativeWidgets:
                     widgets = widget_presentation.apply(specs, presentations, {'bambu-lan': printers})
                     if session_ready.is_set():
                         audio.sync(specs, widgets)
+                        if audio.cards:
+                            script.post(dict(type='audioProgress', pads=audio.progress()))
                     self.server.ha_bridge.attach(widgets)
                     models = {printer.get('model') for printer in printers.values()}
                     images = {model: image for model in models if (image := thumbnail(model))}

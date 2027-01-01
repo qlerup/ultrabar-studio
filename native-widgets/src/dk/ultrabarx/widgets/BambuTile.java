@@ -24,6 +24,21 @@ public final class BambuTile {
     private static final android.util.LruCache<String, Bitmap> thumbnails = new android.util.LruCache<>(16);
     private static volatile long received;
     private static WaterLayer expanded;
+    // The PC reports a 48 kHz sample cursor. Interpolate locally between updates.
+    private static JSONObject playback = new JSONObject();
+    private static long playbackAt;
+    public static void audioProgress(String json) {
+        try {
+            JSONObject next = new JSONObject(json);
+            long now = SystemClock.elapsedRealtime();
+            main.post(() -> {
+                playback = next;
+                playbackAt = now;
+                if(expanded!=null && expanded.packageView!=null)expanded.packageView.invalidate();
+            });
+        } catch(JSONException ignored) {}
+    }
+
     private static final java.util.ArrayDeque<JSONObject> commands = new java.util.ArrayDeque<>();
     private static final int WHITE = 0xffeff6fa, MUTED = 0xff96aab5, MINT = 0xff86e4c3;
     private static final Pattern TOOL_TEMPERATURE = Pattern.compile("(T[0-9]+) ([0-9]+) / [0-9]+Â?°");
@@ -305,8 +320,34 @@ public final class BambuTile {
             for(Button button:new Button[]{pause,stop,light}){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,42,1);p.setMargins(0,0,6,0);actions.addView(button,p);}
             body.addView(actions);
             packageView=new View(getContext()){
+                final Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG);
+                final RectF rect=new RectF();
                 protected void onDraw(Canvas canvas){
-                    if(packageFrame!=null)PackageScene.draw(this,canvas,packageFrame,sceneImages);
+                    if(packageFrame==null || !PackageScene.draw(this,canvas,packageFrame,sceneImages))return;
+                    JSONObject active=widgetSpecs.optJSONObject(spec.optString("_widgetId"));
+                    JSONObject pads=active==null?null:active.optJSONObject("_audioPads");
+                    JSONObject style=pads==null?null:pads.optJSONObject("progress");
+                    if(style==null)return;
+                    JSONObject state=playback.optJSONObject(pads.optString("token"));
+                    long now=SystemClock.elapsedRealtime();
+                    if(state==null || now-received>=10000 || now-playbackAt>=10000)return;
+                    JSONArray boxes=pads.optJSONArray("boxes");
+                    JSONArray b=boxes==null?null:boxes.optJSONArray(state.optInt("index",-1));
+                    if(b==null)return;
+                    float fraction=BambuPresentation.audioFraction(state.optLong("played"),
+                            state.optLong("total"),now-playbackAt);
+                    if(fraction>=1f)return;
+                    float sx=getWidth()/1000f,sy=getHeight()/1000f;
+                    rect.set(b.optInt(0)*sx,b.optInt(1)*sy,(b.optInt(0)+b.optInt(2))*sx,
+                            (b.optInt(1)+b.optInt(3))*sy);
+                    float radius=style.optInt("radius")*getHeight()/230f;
+                    fill.setColor(Color.parseColor(style.optString("color")));
+                    fill.setAlpha(style.optInt("opacity")*255/100);
+                    canvas.save();
+                    canvas.clipRect(rect.left,rect.top,rect.left+fraction*rect.width(),rect.bottom);
+                    canvas.drawRoundRect(rect,radius,radius,fill);
+                    canvas.restore();
+                    postInvalidateOnAnimation();
                 }
             };
             packageView.setOnTouchListener(new View.OnTouchListener(){

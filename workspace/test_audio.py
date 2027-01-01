@@ -38,6 +38,61 @@ class OfflineTests(unittest.TestCase):
             self.assertEqual(data.shape, (4800, 2))
             self.assertEqual(data.dtype, np.float32)
 
+    def test_long_library_playback_and_progress(self):
+        import time
+        import audio_library
+        from local_audio import Playback
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            directory = root / 'audio'
+            sf.write(root/'long.wav', np.full(44100*61, .25, np.float32), 44100)
+            folder = audio_library.store(directory, tmp, '.folder')
+            items = [dict(name=name, file='long.wav', folder=folder) for name in ('A','B','C')]
+            board = audio_library.store(directory, dict(items=items), '.board')
+            audio = dict(clips={'a':[], 'b':[]}, stop=[], library=dict(previous=[], next=[], home=[],
+                         swipe=True, progress=dict(color='#58E6C6',opacity=35,radius=12)))
+            pages = audio_library.Pages(directory, dict(a='board:'+board,b=''), audio)
+            mixer = Mixer()
+            player = Playback(root)
+            player.cards['one'] = pages.pads, mixer, pages, 1
+            def press(index):
+                player.event(dict(widgetId='one', index=index, audioToken=pages.pads['token']))
+            def progress():
+                return player.progress()[pages.pads['token']]
+            out = np.empty((480,2),np.float32)
+            mic, monitor = np.zeros_like(out), np.empty_like(out)
+            press(1)
+            first = mixer.stream
+            mixer.render(mic,out,monitor)
+            self.assertEqual(progress()['played'],480)
+            self.assertEqual(progress()['index'],1)
+            press(4)
+            self.assertFalse(player.progress())
+            press(3)
+            self.assertEqual(progress()['index'],1)
+            press(2)
+            self.assertTrue(first.closed.is_set())
+            self.assertEqual(progress()['index'],2)
+            press(0)
+            self.assertFalse(player.progress())
+            mixer.render(mic,out,monitor)
+            self.assertFalse(out.any())
+            press(1)
+            stream = mixer.stream
+            deadline = time.monotonic()+10
+            while time.monotonic()<deadline:
+                before = stream.played
+                mixer.render(mic,out,monitor)
+                if mixer.clip is None:
+                    break
+                if before == stream.played:
+                    time.sleep(.001)
+            self.assertIsNone(mixer.clip)
+            self.assertFalse(stream.error)
+            self.assertEqual(stream.played,48000*61)
+            self.assertFalse(player.progress())
+            player.close()
+
     def test_detect_audio_by_content(self):
         with tempfile.TemporaryDirectory() as folder:
             signal = np.sin(np.arange(4410) * .1).astype(np.float32) * .4
