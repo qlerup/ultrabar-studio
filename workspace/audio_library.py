@@ -162,6 +162,8 @@ class Pages:
         self.start = self.page * size
         self.visible = items[self.start:self.start + size]
         self.pads = dict(token=secrets.token_hex(16), boxes=self.boxes)
+        if count > 1:
+            self.pads.update(previous=size + 1, next=size + 2)
         self.labels = {k: '' for k in self.fields}
         for field, item in zip(self.fields, self.visible):
             self.labels[field] = '|' + ('[+] ' if 'items' in item else '') + item['name']

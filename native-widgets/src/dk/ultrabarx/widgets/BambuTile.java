@@ -312,34 +312,55 @@ public final class BambuTile {
             packageView.setOnTouchListener(new View.OnTouchListener(){
                 float downX,downY;
                 JSONObject pressed;
+                boolean moved;
                 public boolean onTouch(View view,MotionEvent event){
                     String key=spec.optString("_widgetId");
                     JSONObject active=widgetSpecs.optJSONObject(key);
                     JSONObject pads=active==null?null:active.optJSONObject("_audioPads");
-                    if(pads==null || SystemClock.elapsedRealtime()-received>=10000)return false;
+                    if(pads==null || SystemClock.elapsedRealtime()-received>=10000){
+                        pressed=null;
+                        return false;
+                    }
                     int action=event.getActionMasked();
                     if(action==MotionEvent.ACTION_DOWN){
-                        downX=event.getX(); downY=event.getY(); pressed=pads;
-                    }else if(action==MotionEvent.ACTION_UP && pressed!=null &&
-                            pressed.optString("token").equals(pads.optString("token")) &&
-                            Math.hypot(event.getX()-downX,event.getY()-downY)<ViewConfiguration.get(view.getContext()).getScaledTouchSlop()){
-                        float x=1000*downX/view.getWidth(),y=1000*downY/view.getHeight();
-                        JSONArray boxes=pads.optJSONArray("boxes");
-                        for(int i=0;boxes!=null && i<boxes.length();i++){
-                            JSONArray b=boxes.optJSONArray(i);
-                            if(b==null || x<b.optInt(0) || x>=b.optInt(0)+b.optInt(2) ||
-                                y<b.optInt(1) || y>=b.optInt(1)+b.optInt(3))continue;
-                            synchronized(BambuTile.class){
-                                try{
-                                    if(commands.size()<16)commands.add(new JSONObject().put("widgetId",key)
-                                        .put("audioToken",pads.optString("token")).put("index",i)
-                                        .put("createdAt",System.currentTimeMillis()));
-                                }catch(org.json.JSONException ignored){}
+                        downX=event.getX(); downY=event.getY(); pressed=pads; moved=false;
+                        // Keep the outer carousel still. WaterLayer can still intercept downward dismissal.
+                        if(pads.has("next") && WaterLayer.this.getParent()!=null)
+                            WaterLayer.this.getParent().requestDisallowInterceptTouchEvent(true);
+                    }else if(action==MotionEvent.ACTION_CANCEL || event.getPointerCount()!=1){
+                        pressed=null;
+                    }else if(pressed!=null){
+                        float dx=event.getX()-downX,dy=event.getY()-downY;
+                        int slop=ViewConfiguration.get(view.getContext()).getScaledTouchSlop();
+                        moved|=Math.hypot(dx,dy)>=slop;
+                        if(action!=MotionEvent.ACTION_UP)return true;
+                        boolean currentPage=pressed.optString("token").equals(pads.optString("token"));
+                        pressed=null;
+                        if(!currentPage)return true;
+                        int index=BambuPresentation.audioAction(dx,dy,slop,moved,
+                                pads.optInt("previous",-1),pads.optInt("next",-1));
+                        if(index==0){
+                            float x=1000*downX/view.getWidth(),y=1000*downY/view.getHeight();
+                            JSONArray boxes=pads.optJSONArray("boxes");
+                            index=-1;
+                            for(int i=0;boxes!=null && i<boxes.length();i++){
+                                JSONArray b=boxes.optJSONArray(i);
+                                if(b==null || x<b.optInt(0) || x>=b.optInt(0)+b.optInt(2) ||
+                                    y<b.optInt(1) || y>=b.optInt(1)+b.optInt(3))continue;
+                                index=i;
+                                break;
                             }
-                            view.setAlpha(.75f);view.animate().alpha(1f).setDuration(125).start();
-                            break;
                         }
-                    }else if(action!=MotionEvent.ACTION_MOVE)pressed=null;
+                        if(index<0)return true;
+                        synchronized(BambuTile.class){
+                            try{
+                                if(commands.size()<16)commands.add(new JSONObject().put("widgetId",key)
+                                    .put("audioToken",pads.optString("token")).put("index",index)
+                                    .put("createdAt",System.currentTimeMillis()));
+                            }catch(org.json.JSONException ignored){}
+                        }
+                        view.setAlpha(.75f);view.animate().alpha(1f).setDuration(125).start();
+                    }
                     return true;
                 }
             });

@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.53.1 for Windows and Ubuntu
+# UltraBar Studio — 0.53.2 for Windows and Ubuntu
+
+## 0.53.2 update
+
+Swipe left for the next page or right for the previous page in an expanded audio library on Core. This works on the main board and inside groups. Tap a pad to play, or swipe down to close. Reconnect Studio to load the updated Core widget controls.
 
 ## 0.53.1 update
 
