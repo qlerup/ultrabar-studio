@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.53.2 for Windows and Ubuntu
+# UltraBar Studio — 0.53.3 for Windows and Ubuntu
+
+## 0.53.3 update
+
+Audio widget packages now control horizontal swipes. Update Soundboard to 1.1.1 and deploy to keep swipe navigation on Core. Older packages still support their previous and next buttons.
 
 ## 0.53.2 update
 

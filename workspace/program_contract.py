@@ -161,7 +161,8 @@ def validate(panel, kind):
         boxes = [*clips.values(), audio['stop']]
         if 'library' in audio:
             nav = audio['library']
-            keys(nav, ('previous','next','home'))
+            keys(nav, ('previous','next','home'), ('swipe',))
+            require(type(nav.get('swipe', False)) is bool, 'library.swipe must be a boolean.')
             boxes.extend(nav[k] for k in ('previous','next','home'))
         for box in boxes:
             require(isinstance(box,list) and len(box)==4, 'expected a tap rectangle.')
@@ -221,6 +222,9 @@ def validate(panel, kind):
 
 
 def require_version(widgets, version):
+    if any('swipe' in w.get('studio', {}).get('program', {}).get('pc', {}).get('audio', {}).get('library', {})
+           for w in widgets):
+        require(version >= (0,53,3), 'library.swipe requires Studio 0.53.3 or later.')
     if any('library' in w.get('studio', {}).get('program', {}).get('pc', {}).get('audio', {}) for w in widgets):
         require(version >= (0,53,0), 'audio libraries require Studio 0.53.0 or later.')
     if any('setup' in w.get('studio', {}).get('program', {}).get('pc', {}).get('audio', {}) for w in widgets):
