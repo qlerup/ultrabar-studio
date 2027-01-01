@@ -110,6 +110,8 @@ On Windows the destination is VB-CABLE. On Ubuntu configure a virtual sink and s
 
 ### Optional audio setup in Studio 0.52.99
 
+Studio 0.53.0 adds optional pc.audio.library with three required tap rectangles named previous, next and home. With this enabled, clips defines the ordered visible slots per page. Place all clip fields together on one settings tab. Studio shows a folder browser and group editor. The first field stores an opaque PC-local playlist reference. Legacy imports remain usable. Use {settings.audioGroup} and {settings.audioPage} for navigation labels. Only the visible page is rendered. The PC resolves local mono/stereo MP3 and WAV files on demand (60 seconds per clip). Each group has its own pages. Packages and Core cannot choose filesystem paths.
+
 An audio widget may declare setup inside program.pc.audio. The approved provider is vb-cable-46. Supply trigger firstOpen or manual and six plain strings (missing, retry, starting, opened, ready, linux), each 1 to 240 characters. Omitting setup disables setup requests. See [Soundboard 1.0.1](https://github.com/qlerup/ultrabar-soundboard/blob/v1.0.1/widget.json).
 
 On Windows the output field requests setup only if no supported destination exists. The firstOpen attempt is recorded once per user and provider, including cancellation or failure. Retry is manual. The desktop checks the installed widget and starts only the trusted provider after verifying the archive. Windows handles elevation and the vendor handles installation. Packages cannot supply download URLs, commands or executable paths. Ubuntu displays the package-provided guidance only.

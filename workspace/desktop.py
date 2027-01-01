@@ -55,6 +55,7 @@ def main():
         server.update_launcher = queue_update
         server.program_picker = lambda: window.create_file_dialog(file_types=('Programs (*.exe)',))
         from desktop_dialogs import pick_package_folder
+        server.audio_folder_picker = lambda: pick_package_folder(window, 'Choose an MP3 or WAV folder')
         server.package_folder_picker = lambda: pick_package_folder(window)
         # Reuse normal startup reconnect when reopening Studio after an update.
         if '--resume-editor' in sys.argv:

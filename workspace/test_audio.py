@@ -163,3 +163,49 @@ class SetupTests(unittest.TestCase):
                     self.assertEqual(client.post(path,json=body).status_code,409)
                     self.assertFalse(client.post(path,json=body).json['opened'])
                     self.assertEqual(launch.call_count,2)
+
+
+class LibraryTests(unittest.TestCase):
+    def test_local_library(self):
+        import audio_library
+        from types import SimpleNamespace
+        from flask import Flask
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sf.write(root/'test.WAV', np.zeros(4800, np.float32), 48000, format='WAV')
+            (root/'ignore.txt').touch()
+            server = SimpleNamespace(app=Flask(__name__), DATA_DIR=root, audio_folder_picker=lambda:[tmp])
+            audio_library.register(server)
+            client = server.app.test_client()
+            values = ['a'*64+'|Imported', '']
+            def send(action, **kw):
+                result = client.post('/api/audio/library', json=dict(action=action, values=values, **kw))
+                self.assertEqual(result.status_code, 200, result.json)
+                if 'value' in result.json:
+                    values[0] = result.json['value']
+                return result.json
+            self.assertEqual(send('choose')['files'], ['test.WAV'])
+            self.assertEqual(send('group', name='FX')['board']['items'][0]['name'], 'Imported')
+            for i in range(25):
+                send('add', file='test.WAV', group=1)
+            send('rename', group=1, index=0, name='Bell')
+            send('move', group=1, index=0, at=1)
+            audio = dict(clips={'a':[], 'b':[]}, stop=[], library=dict(previous=[], next=[], home=[]))
+            pages = audio_library.Pages(root/'audio', dict(zip(audio['clips'],values)), audio)
+            self.assertNotIn(tmp, str(pages.pads))
+            token = pages.pads['token']
+            pages.select(2)
+            self.assertNotEqual(token, pages.pads['token'])
+            self.assertEqual(pages.labels['audioGroup'], 'FX')
+            self.assertEqual(pages.labels['b'], '|Bell')
+            self.assertEqual(decode(pages.select(2)).shape, (4800,2))
+            pages.select(4)
+            self.assertEqual(pages.labels['audioPage'], '2 / 13')
+            pages.select(3)
+            pages.select(5)
+            self.assertEqual(pages.labels['a'], '|Imported')
+            send('move', group=1, target=-1, index=0)
+            self.assertEqual(len(send('remove', index=1)['board']['items']),26)
+            for name in ['../test.WAV', 'ignore.txt', str(root/'test.WAV')]:
+                self.assertEqual(client.post('/api/audio/library', json=dict(
+                    action='add', values=values, file=name)).status_code,400)

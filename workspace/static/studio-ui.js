@@ -36,6 +36,176 @@ window.studioPackageUI=(()=>{
     }
     if(setup.trigger==='firstOpen'&&packageId&&widgetKey)run('firstOpen');
   }
+  function audioLibrary(panel,audio,values,save){
+    const keys=Object.keys(audio.clips);
+    const status=node('small','muted','Loading sounds…'), list=node('div','audio-files');
+    const search=node('input'), box=node('section','audio-board');
+    search.placeholder='Search MP3 and WAV';
+    search.type='search';
+    status.setAttribute('role','status');
+    let board, files=[], group=-1, page=0, rootPage=0, moving=null, busy=false;
+    const size=keys.length;
+    const items=()=>group<0?board.items:board.items[group].items;
+    const canvas=document.getElementById('core-canvas');
+    const choose=button('Choose folder',()=>run('choose'));
+    const open=button('Expand board',()=>expand());
+    panel.append(choose,status,open,search,list);
+    const observer=new MutationObserver(()=>{
+      if(!status.isConnected){
+        observer.disconnect();
+        document.removeEventListener('dragover',over);
+        document.removeEventListener('drop',drop);
+        box.remove();
+      }
+    });
+    observer.observe(document.body,{childList:true,subtree:true});
+    function expand(){
+      if(!board||!canvas)return;
+      if(!box.isConnected)(canvas.closest('.core-screen')||canvas).after(box);
+      paint();
+    }
+    function target(e){
+      return moving&&status.isConnected&&e.target.closest('#core-canvas .canvas-widget.selected');
+    }
+    function over(e){
+      if(target(e)){e.preventDefault();if(!box.isConnected)expand();}
+    }
+    function drop(e){
+      if(target(e)){e.preventDefault();expand();place(group);box.scrollIntoView({block:'nearest'});}
+    }
+    document.addEventListener('dragover',over);
+    document.addEventListener('drop',drop);
+    function drag(n,data){
+      n.draggable=true;
+      n.ondragstart=e=>{
+        moving=data;
+        e.dataTransfer.setData('text/plain',n.textContent);
+        e.dataTransfer.effectAllowed=data.file?'copy':'move';
+      };
+      n.ondragend=()=>moving=null;
+    }
+    function zone(n,dest,at){
+      n.ondragover=e=>{
+        if(!moving)return;
+        e.preventDefault();e.stopPropagation();n.classList.add('drop-target');
+      };
+      n.ondragleave=()=>n.classList.remove('drop-target');
+      n.ondrop=e=>{
+        n.classList.remove('drop-target');
+        if(!moving)return;
+        e.preventDefault();e.stopPropagation();
+        place(dest,at);
+      };
+    }
+    function place(dest,at){
+      const data=moving;
+      moving=null;
+      if(data.file)run('add',{file:data.file,group:dest,at});
+      else run('move',{...data,target:dest,at});
+    }
+    async function run(action,extra={}){
+      if(busy)return;
+      busy=true;
+      choose.disabled=true;
+      try{
+        const result=await (await api('/api/audio/library',{method:'POST',signal:null,
+          body:JSON.stringify({action,values:keys.map(k=>values[k]||''),group,...extra})})).json();
+        if(!status.isConnected||result.cancelled)return;
+        if(result.value){
+          if(!save(result.value))return;
+          values[keys[0]]=result.value;
+        }
+        board=result.board;
+        if(action==='load'||action==='choose'){
+          files=result.files||[];
+          status.textContent=result.warning||(result.label?result.label+' · '+files.length+' files':'Choose a local MP3 / WAV folder.');
+          showFiles();
+        }
+        if(action==='group'){group=-1;page=Math.floor((board.items.length-1)/size);}
+        if(action==='add'&&extra.at===undefined&&extra.group===group)page=Math.floor((items().length-1)/size);
+        if(box.isConnected)paint();
+      }catch(error){status.textContent=error.message;}
+      finally{busy=false;choose.disabled=false;}
+    }
+    function showFiles(){
+      const matches=files.filter(f=>f.toLowerCase().includes(search.value.toLowerCase()));
+      list.replaceChildren(button('Refresh folder',()=>run('load')));
+      if(!matches.length)list.append(node('small','muted','No matching MP3 or WAV files.'));
+      let start=0;
+      function more(){
+        for(const file of matches.slice(start,start+100)){
+          const b=button(file,()=>{expand();run('add',{file,group});});
+          b.title='Drag to the widget or click to add '+file;
+          drag(b,{file});list.append(b);
+        }
+        start+=100;
+        if(start<matches.length){
+          const next=button('Show more',()=>{next.remove();more();});
+          list.append(next);
+        }
+      }
+      more();
+    }
+    search.oninput=showFiles;
+    function paint(){
+      const header=node('div','audio-tools'), grid=node('div','audio-grid');
+      const count=Math.max(1,Math.ceil(items().length/size));
+      page=Math.max(0,Math.min(count-1,page));
+      const home=button('Home',()=>{page=group<0?0:rootPage;group=-1;paint();});
+      zone(home,-1);
+      const step=d=>{page=(page+d+count)%count;paint();};
+      const name=node('input');
+      name.placeholder='Group name';name.maxLength=48;
+      const create=()=>{if(name.value.trim())run('group',{name:name.value});};
+      name.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();create();}};
+      header.append(home,node('strong','',group<0?'All sounds':board.items[group].name),
+        button('‹',()=>step(-1)),node('span','',(page+1)+' / '+count),button('›',()=>step(1)));
+      if(group<0)header.append(name,button('+ Group',create));
+      header.append(button('Fold',()=>box.remove()));
+      box.replaceChildren(header,grid,node('small','muted','Drop onto a group to file a sound. Drop on Home to move it back. Removing a group keeps its sounds.'));
+      grid.style.setProperty('--columns',Math.ceil(size/2));
+      for(let j=0;j<size;j++){
+        const index=page*size+j, item=items()[index], tile=node('div','audio-pad');
+        grid.append(tile);
+        zone(tile,group,index);
+        if(!item){tile.append(node('span','muted','+ Drop here'));continue;}
+        const folder=!!item.items;
+        const title=button((folder?'[+] ':'')+item.name,()=>{
+          if(folder){rootPage=page;page=0;group=index;paint();}
+          else rename();
+        });
+        title.title=item.name;
+        if(folder){tile.classList.add('audio-group');zone(title,index);}
+        drag(tile,{index,group});
+        const tools=node('div','audio-tools');
+        function rename(){
+          const input=node('input');input.value=item.name;input.maxLength=48;
+          const apply=()=>{if(input.value.trim())run('rename',{index,name:input.value});};
+          input.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')paint();};
+          tile.replaceChildren(input,button('Save',apply),button('Cancel',paint));
+          input.select();
+        }
+        const move=d=>{const at=index+d;if(at>=0&&at<items().length){page=Math.floor(at/size);run('move',{index,at});}};
+        tools.append(button('‹',()=>move(-1)),button('›',()=>move(1)),button('Rename',rename),
+          button('×',()=>run('remove',{index})));
+        ['Move earlier','Move later','Rename','Remove'].forEach((label,i)=>{
+          tools.children[i].title=label;
+          tools.children[i].setAttribute('aria-label',label+' '+item.name);
+        });
+        if(!folder){
+          const to=node('select');
+          to.setAttribute('aria-label','Move '+item.name+' to group');
+          option(to,'','Move to…');
+          if(group!==-1)option(to,'-1','Home');
+          board.items.forEach((g,i)=>{if(g.items&&i!==group)option(to,String(i),g.name);});
+          to.onchange=()=>{if(to.value)run('move',{index,target:Number(to.value)});};
+          if(to.options.length>1)tools.append(to);
+        }
+        tile.append(title,tools);
+      }
+    }
+    run('load');
+  }
   function fields(panel,schema,values,changed,options={}){
     const {sources={},metrics={},prefix='setting',owner=prefix,beforeTab}=options;
     if(schema.tabs){
@@ -81,6 +251,10 @@ window.studioPackageUI=(()=>{
       const value=values[field.key]??field.default;
       const audio=options.audio;
       if(audio && Object.hasOwn(audio.clips,field.key)){
+        if(audio.library){
+          if(field.key===Object.keys(audio.clips)[0])audioLibrary(panel,audio,values,options.saveBoard);
+          continue;
+        }
         const row=node('div','property-field',field.label);
         const file=node('input');file.type='file';file.accept='.mp3,audio/mpeg';
         file.onchange=async()=>{

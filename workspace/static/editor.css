@@ -237,3 +237,21 @@ body.editing>.sidebar~main>.heading,body.editing .connect-panel,body.editing #di
 
 .sequence-preview{display:block;position:relative;width:100%;height:100%;overflow:hidden;background:#000}
 .sequence-preview img{position:absolute;inset:0;background:#000;pointer-events:none}
+
+.audio-files{display:grid;max-height:42vh;overflow:auto;gap:4px;grid-template-columns:minmax(0,1fr)}
+.audio-files button{text-align:left;overflow-wrap:anywhere;cursor:grab}
+.audio-board{background:#101827;padding:14px;display:grid;gap:12px;margin:12px 0;container-type:inline-size}
+.audio-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.audio-tools select{min-width:0;max-width:100%;padding:4px;font-size:12px}
+.audio-tools strong{overflow-wrap:anywhere;color:var(--mint);margin-right:auto}
+.audio-tools input,.audio-pad input{min-width:0;max-width:100%;width:140px}
+.audio-grid{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:10px}
+.audio-pad{border:1px dashed #46536c;border-radius:12px;min-height:100px;padding:10px;display:flex;flex-direction:column;justify-content:center;gap:8px;align-items:center}
+.audio-pad[draggable]{background:#222d42;border:1px solid transparent;cursor:grab}
+.audio-pad.audio-group{background:#342f54}
+.audio-pad button{padding:5px 8px;min-height:28px;font-size:12px}
+.audio-pad>button:first-child{width:100%;font-size:15px;background:transparent;border:0;color:#58e6c6;overflow-wrap:anywhere;cursor:grab}
+.audio-group>button:first-child{color:#d2c2ff;cursor:pointer}
+.audio-board .drop-target{outline:2px solid #58e6c6}
+@container (max-width:740px){.audio-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:350px){.audio-grid{grid-template-columns:minmax(0,1fr)}}

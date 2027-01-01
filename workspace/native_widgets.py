@@ -449,6 +449,7 @@ class NativeWidgets:
                             elif msg.get('type') == 'send' and 'audioAction' in msg.get('payload', {}):
                                 if self.ready.is_set() and specs is self.specs:
                                     audio.event(msg['payload']['audioAction'])
+                                    interactions.wake.set()
                             elif msg.get('type') == 'send' and 'pageAction' in msg.get('payload', {}):
                                 interactions.turn(msg['payload']['pageAction'])
                             elif msg.get('type') == 'send' and isinstance(msg.get('payload'), dict) and 'bambuAction' in msg['payload']:

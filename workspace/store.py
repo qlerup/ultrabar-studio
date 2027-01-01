@@ -854,6 +854,14 @@ def register_store(server):
         layout=widget_scene.installed(spec,records)
         if not layout or body['size'] not in layout:raise StoreError('Install a package with the requested layout.')
         studio_contract.apply_installed_settings({'preview':spec},records)
+        audio = spec.get('_program', {}).get('audio', {})
+        if 'library' in audio and body['size'] == 'expanded':
+            from audio_library import Pages
+            settings = spec['packageSettings']
+            try:
+                settings.update(Pages(server.DATA_DIR / 'audio', settings, audio).labels)
+            except ValueError as exc:
+                raise StoreError('Audio library unavailable on this PC.') from exc
         stamp=time.time()
         import live_widgets
         match=live_widgets.binding(records,spec)

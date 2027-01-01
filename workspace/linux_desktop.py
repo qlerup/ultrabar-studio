@@ -61,6 +61,7 @@ class Studio(Gtk.Application):
             GLib.timeout_add(800, self.quit)
         server.update_launcher = update
         server.package_folder_picker = self.choose_folder
+        server.audio_folder_picker = lambda: self.choose_folder("Choose an MP3 or WAV folder")
         self.http = create_server(server.app, host="127.0.0.1", port=0, threads=4)
         self.host = f"127.0.0.1:{self.http.effective_port}"
         server.app.config["ALLOWED_HOSTS"] = {self.host}
@@ -85,7 +86,7 @@ class Studio(Gtk.Application):
                 return True
         return False
 
-    def choose_folder(self):
+    def choose_folder(self, title="Choose package folder"):
         if not self.chooser_lock.acquire(blocking=False):
             raise OSError("A chooser is already open.")
         done = threading.Event()
@@ -93,7 +94,7 @@ class Studio(Gtk.Application):
 
         def show():
             try:
-                dlg = Gtk.FileChooserDialog(title="Choose package folder", transient_for=self.window,
+                dlg = Gtk.FileChooserDialog(title=title, transient_for=self.window,
                                             action=Gtk.FileChooserAction.SELECT_FOLDER)
                 dlg.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Choose", Gtk.ResponseType.OK)
                 if dlg.run() == Gtk.ResponseType.OK:

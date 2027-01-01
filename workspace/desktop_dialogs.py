@@ -4,7 +4,7 @@ import threading
 _folder_dialog_lock = threading.Lock()
 
 
-def pick_package_folder(window):
+def pick_package_folder(window, title='Choose the folder containing your app or widget package'):
     from System import Action
     from System.Windows.Forms import DialogResult, FolderBrowserDialog
 
@@ -18,7 +18,7 @@ def pick_package_folder(window):
         enabled = owner.Enabled
         try:
             dialog = FolderBrowserDialog()
-            dialog.Description = 'Choose the folder containing your app or widget package'
+            dialog.Description = title
             dialog.ShowNewFolderButton = False
             if dialog.ShowDialog(owner) == DialogResult.OK:
                 selected.append(str(dialog.SelectedPath))

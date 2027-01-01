@@ -1,4 +1,5 @@
 """Local-only audio selections. No path, device index or command comes from Core."""
+import audio_library
 import hashlib
 import re
 import secrets
@@ -33,6 +34,7 @@ def endpoints(driver):
 def register(server):
     import cable_setup
     cable_setup.register(server)
+    audio_library.register(server)
 
     @server.app.get('/api/audio/devices')
     def devices():
@@ -84,6 +86,8 @@ def resolve(directory, settings, audio):
     mic, output, monitor = map(selection, ('microphone','output','monitor'))
     if output == monitor:
         raise ValueError('Choose a different monitor.')
+    if 'library' in audio:
+        return mic, output, monitor, audio_library.Pages(directory, settings, audio)
     clips = [None]
     for field in audio['clips']:
         digest = settings[field].partition('|')[0]
@@ -147,7 +151,12 @@ class Playback:
         for key, widget in widgets.items():
             widget.pop('_audioPads', None)
             if key in self.cards:
-                widget['_audioPads'] = self.cards[key][0]
+                with self.lock:
+                    pads, _, clips, _ = self.cards[key]
+                    if isinstance(clips, audio_library.Pages):
+                        pads = clips.pads
+                        widget['packageSettings'] = {**widget.get('packageSettings', {}), **clips.labels}
+                    widget['_audioPads'] = pads
 
     def bind(self, key, settings, audio, shared):
         from audio_mixer import Mixer
@@ -175,14 +184,18 @@ class Playback:
                 return
             pads, mixer, clips, gain = card
             index = event.get('index')
-            if event.get('audioToken') != pads['token'] or type(index) is not int or not 0 <= index < len(clips):
+            if isinstance(clips, audio_library.Pages):
+                pads = clips.pads
+            if event.get('audioToken') != pads['token'] or type(index) is not int or not 0 <= index < len(pads['boxes']):
                 return
             if not index:
                 mixer.stop()
-            elif clips[index]:
+            else:
                 from audio_mixer import decode
                 try:
-                    mixer.play(decode(clips[index]), gain)
+                    path = clips.select(index) if isinstance(clips, audio_library.Pages) else clips[index]
+                    if path:
+                        mixer.play(decode(path), gain)
                 except (ValueError, RuntimeError, OSError):
-                    self.error = 'Could not play MP3. Select it again.'
+                    self.error = 'Could not play clip. Check the file and 60-second limit.'
 

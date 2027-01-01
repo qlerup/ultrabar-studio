@@ -146,7 +146,7 @@ def validate(panel, kind):
         audio = pc['audio']
         require(kind == 'scene' and 'expanded' in panel.get('layout', {}) and 'live' not in panel,
                 'audio requires an expanded scene.')
-        keys(audio, ('clips','stop','slots','microphone','output','monitor','voiceGain','clipGain'), ('setup',))
+        keys(audio, ('clips','stop','slots','microphone','output','monitor','voiceGain','clipGain'), ('setup','library'))
         if 'setup' in audio:
             setup = audio['setup']
             messages = ('missing','retry','starting','opened','ready','linux')
@@ -158,7 +158,12 @@ def validate(panel, kind):
         integer(audio['slots'], 2, 5)
         clips = audio['clips']
         require(isinstance(clips, dict) and 1 <= len(clips) <= 16, 'declare 1-16 clips.')
-        for box in [*clips.values(), audio['stop']]:
+        boxes = [*clips.values(), audio['stop']]
+        if 'library' in audio:
+            nav = audio['library']
+            keys(nav, ('previous','next','home'))
+            boxes.extend(nav[k] for k in ('previous','next','home'))
+        for box in boxes:
             require(isinstance(box,list) and len(box)==4, 'expected a tap rectangle.')
             for i, v in enumerate(box):
                 integer(v, 0 if i < 2 else 1, 1000)
@@ -216,6 +221,8 @@ def validate(panel, kind):
 
 
 def require_version(widgets, version):
+    if any('library' in w.get('studio', {}).get('program', {}).get('pc', {}).get('audio', {}) for w in widgets):
+        require(version >= (0,53,0), 'audio libraries require Studio 0.53.0 or later.')
     if any('setup' in w.get('studio', {}).get('program', {}).get('pc', {}).get('audio', {}) for w in widgets):
         require(version >= (0,52,99), 'audio setup requires Studio 0.52.99 or later.')
     if any('audio' in w.get('studio', {}).get('program', {}).get('pc', {}) for w in widgets):

@@ -1,4 +1,8 @@
-# UltraBar Studio — 0.52.99 for Windows and Ubuntu
+# UltraBar Studio — 0.53.0 for Windows and Ubuntu
+
+## 0.53.0 update
+
+Audio widgets can now browse local MP3 and WAV folders. Update Soundboard to 1.1.0, open Sounds and drag files to its card. Organize named groups and pages, then save and deploy. Files stay on the PC. Keep Studio connected for playback. Existing fixed-pad widgets remain supported.
 
 ## 0.52.99 update
 
